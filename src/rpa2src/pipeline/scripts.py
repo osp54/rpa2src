@@ -64,7 +64,7 @@ def _failure(logical: str, e: BaseException, stage: str) -> dg.Diagnostic:
 
 
 def scan_job(logical: str, data: bytes, options: dict[str, Any]) -> ScanOutcome:
-    from rpa2src.decompile import DecompileOptions, load_rpyc, scan
+    from rpa2src.decompiler import DecompileOptions, load_rpyc, scan
     from rpa2src.formats.rpyc import read_container
 
     try:
@@ -84,7 +84,7 @@ def scan_job(logical: str, data: bytes, options: dict[str, Any]) -> ScanOutcome:
 
 
 def decompile_job(logical: str, data: bytes, options: dict[str, Any]) -> DecompileOutcome:
-    from rpa2src.decompile import DecompileOptions, decompile_rpyc
+    from rpa2src.decompiler import DecompileOptions, decompile_rpyc
 
     try:
         res = decompile_rpyc(data, DecompileOptions(**options))

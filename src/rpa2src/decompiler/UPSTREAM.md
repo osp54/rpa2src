@@ -12,20 +12,20 @@ The decompiler is a port of [unrpyc](https://github.com/CensoredUsername/unrpyc)
 | unrpyc                              | rpa2src                                   |
 |-------------------------------------|-------------------------------------------|
 | `decompiler/magic.py`               | `formats/safepickle.py` (fake classes, safe unpickler; rewritten) |
-| `decompiler/renpycompat.py`         | `formats/safepickle.py` (special classes) + `decompile/renpycompat.py` (name refs) |
-| `decompiler/util.py`                | `decompile/util.py`                       |
-| `decompiler/__init__.py`            | `decompile/script.py`                     |
-| `decompiler/atldecompiler.py`       | `decompile/atl.py`                        |
-| `decompiler/sl2decompiler.py`       | `decompile/sl2.py`                        |
-| `decompiler/testcasedecompiler.py`  | `decompile/testcase.py`                   |
-| `decompiler/translate.py`           | `decompile/translate.py`                  |
-| `decompiler/astdump.py`             | `decompile/astdump.py`                    |
-| `deobfuscate.py`                    | `decompile/deobf.py`                      |
-| `decompiler/screendecompiler.py` (`legacy`, `13f7e0e`) | `decompile/sl1.py` (Python 2 AST converted to `ast`; `codegen.py` replaced by `ast.unparse`) |
-| `unrpyc.py` (driver)                | `decompile/__init__.py` (rewritten as a pure API) |
+| `decompiler/renpycompat.py`         | `formats/safepickle.py` (special classes) + `decompiler/renpycompat.py` (name refs) |
+| `decompiler/util.py`                | `decompiler/util.py`                       |
+| `decompiler/__init__.py`            | `decompiler/script.py`                     |
+| `decompiler/atldecompiler.py`       | `decompiler/atl.py`                        |
+| `decompiler/sl2decompiler.py`       | `decompiler/sl2.py`                        |
+| `decompiler/testcasedecompiler.py`  | `decompiler/testcase.py`                   |
+| `decompiler/translate.py`           | `decompiler/translate.py`                  |
+| `decompiler/astdump.py`             | `decompiler/astdump.py`                    |
+| `deobfuscate.py`                    | `decompiler/deobf.py`                      |
+| `decompiler/screendecompiler.py` (`legacy`, `13f7e0e`) | `decompiler/sl1.py` (Python 2 AST converted to `ast`; `codegen.py` replaced by `ast.unparse`) |
+| `unrpyc.py` (driver)                | `decompiler/__init__.py` (rewritten as a pure API) |
 
-`decompile/scan.py` and `decompile/errors.py` are new. The SL1 decompiler no longer exists on
-unrpyc's `master`; `decompile/sl1.py` is ported from the `legacy` branch (commit
+`decompiler/scan.py` and `decompiler/errors.py` are new. The SL1 decompiler no longer exists on
+unrpyc's `master`; `decompiler/sl1.py` is ported from the `legacy` branch (commit
 `13f7e0ec56a7134a5afc89d70f3e48823e715f3e`), with `screen 1` in the output.
 
 ## Local changes worth carrying back or re-checking on an upstream update

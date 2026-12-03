@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from rpa2src.api import open_game
-from rpa2src.decompile import DecompileOptions, load_rpyc
+from rpa2src.decompiler import DecompileOptions, load_rpyc
 from rpa2src.errors import InputError, Rpa2SrcError
 from rpa2src.formats import rpa
 from rpa2src.pipeline.convert import ConvertOptions, convert

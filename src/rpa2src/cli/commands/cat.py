@@ -38,7 +38,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
 
 
 def _decompile(args: argparse.Namespace, ctx: Context, game: api.Game) -> int:
-    from rpa2src.decompile import DecompileOptions, decompile_rpyc
+    from rpa2src.decompiler import DecompileOptions, decompile_rpyc
     from rpa2src.diagnostics import Level
 
     if not args.path.lower().endswith(_COMPILED):

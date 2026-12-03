@@ -34,6 +34,7 @@ Supports games built with Ren'Py 6.18 and newer.
   exit codes, JSON events, config.
 - [docs/FORMATS.md](docs/FORMATS.md) — `.rpa` and `.rpyc` formats and the Ren'Py loader
   rules, checked against the engine source.
+- [docs/API.md](docs/API.md) — the Python API, with a runnable example
 - [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) — every diagnostic code and what it means
 
 ## Key decisions

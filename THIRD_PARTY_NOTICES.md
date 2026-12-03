@@ -2,9 +2,9 @@
 
 ## unrpyc
 
-Parts of `src/rpa2src/decompile/` and `src/rpa2src/formats/safepickle.py` are ported from
+Parts of `src/rpa2src/decompiler/` and `src/rpa2src/formats/safepickle.py` are ported from
 [unrpyc](https://github.com/CensoredUsername/unrpyc). The upstream commit the port is based on
-is recorded in `src/rpa2src/decompile/UPSTREAM.md`.
+is recorded in `src/rpa2src/decompiler/UPSTREAM.md`.
 
 ```
 MIT License

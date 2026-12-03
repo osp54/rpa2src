@@ -185,7 +185,7 @@ def verify_project(
     timeout: float = 1800,
     sink: ev.EventSink = ev.null_sink,
 ) -> VerifyResult:
-    from rpa2src.decompile import DecompileOptions, load_rpyc
+    from rpa2src.decompiler import DecompileOptions, load_rpyc
 
     project = project.resolve()
     manifest = read_manifest(project)

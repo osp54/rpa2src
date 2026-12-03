@@ -40,7 +40,7 @@ from rpa2src.vfs.safepath import resolve_inside, sanitize
 from rpa2src.vfs.sources.dump import DumpSource, dump_input, is_dump
 
 if TYPE_CHECKING:
-    from rpa2src.inject import InjectOptions
+    from rpa2src.injection import InjectOptions
 
 SCHEMA = "rpa2src.manifest/1"
 Names = Literal["auto", "old-game", "inplace", "off"]
@@ -275,7 +275,7 @@ def _resolve_dump(game: Game, opts: ConvertOptions, result: ConvertResult,
         if opts.dry_run:
             result.diagnostics.append(dg.info("INJ032", "dry run: the game is not launched"))
             return None
-        from rpa2src.inject import inject
+        from rpa2src.injection import inject
 
         iopts = dataclasses.replace(opts.inject, output=opts.output / META_DIR / "dump",
                                     if_exists="overwrite")

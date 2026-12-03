@@ -23,7 +23,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from rpa2src.decompile import DecompileOptions, decompile, dump_ast, load_rpyc, scan
+from rpa2src.decompiler import DecompileOptions, decompile, dump_ast, load_rpyc, scan
 
 SDK_ENV = "RPA2SRC_TEST_SDK"
 SCRIPT_SUFFIXES = (".rpy", ".rpyc", ".rpym", ".rpymc", ".rpyb")

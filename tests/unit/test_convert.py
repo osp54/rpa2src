@@ -138,7 +138,7 @@ def test_decompile_real_scripts_in_process_pool(tmp_path: Path) -> None:
     assert kinds["game/tl/french/script.rpy"] == "decompiled"
     assert (out / "game/options.rpy").read_bytes() == (DATA / "options.rpy").read_bytes()
     # the pool path yields exactly what an in-process decompile does
-    from rpa2src.decompile import DecompileOptions, decompile_rpyc
+    from rpa2src.decompiler import DecompileOptions, decompile_rpyc
 
     direct = decompile_rpyc((DATA / "script.rpyc").read_bytes(), DecompileOptions())
     assert (out / "game/script.rpy").read_text(encoding="utf-8") == direct.text

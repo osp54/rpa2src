@@ -13,7 +13,7 @@ from rpa2src.cli.context import Context
 from rpa2src.cli.render import group, human_size
 from rpa2src.diagnostics import Level
 from rpa2src.errors import InputError
-from rpa2src.inject import InjectOptions
+from rpa2src.injection import InjectOptions
 from rpa2src.pipeline.convert import ConvertOptions, convert
 from rpa2src.pipeline.output import META_DIR
 from rpa2src.probe.version import RenpyVersion
