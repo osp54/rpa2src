@@ -1,248 +1,249 @@
-# rpa2src — архитектура и дизайн
+# rpa2src — architecture and design
 
-> Статус: **черновик для обсуждения** · версия документа 0.2 · 2026-12-03
+> Status: **draft for discussion** · document version 0.2 · 2026-12-03
 >
-> 0.2: закрыты вопросы о поддержке < 6.18 (нет), о главной команде (`convert`) и о режиме
-> внедрения (делаем, в ядре — [§5.10](#510-inject--режим-внедрения)).
+> 0.2: resolved the questions about supporting < 6.18 (no), the main command name
+> (`convert`) and injection mode (yes, in core — [§5.10](#510-inject--injection-mode)).
 >
-> Связанные документы: [CLI.md](CLI.md) — спецификация командной строки,
-> [FORMATS.md](FORMATS.md) — форматы Ren'Py, сверенные с исходниками движка.
+> Related documents: [CLI.md](CLI.md) — command-line specification,
+> [FORMATS.md](FORMATS.md) — Ren'Py formats, checked against the engine source.
 
-## Содержание
+## Contents
 
-1. [Задача](#1-задача)
-2. [Принципы](#2-принципы)
-3. [Предметная область](#3-предметная-область)
-4. [Ключевые решения](#4-ключевые-решения)
-5. [Архитектура](#5-архитектура)
-6. [CLI коротко](#6-cli-коротко)
-7. [Тестирование](#7-тестирование)
-8. [Инфраструктура и дистрибуция](#8-инфраструктура-и-дистрибуция)
-9. [Структура репозитория](#9-структура-репозитория)
-10. [Дорожная карта](#10-дорожная-карта)
-11. [Открытые вопросы](#11-открытые-вопросы)
+1. [Goal](#1-goal)
+2. [Principles](#2-principles)
+3. [Domain](#3-domain)
+4. [Key decisions](#4-key-decisions)
+5. [Architecture](#5-architecture)
+6. [CLI in brief](#6-cli-in-brief)
+7. [Testing](#7-testing)
+8. [Infrastructure and distribution](#8-infrastructure-and-distribution)
+9. [Repository layout](#9-repository-layout)
+10. [Roadmap](#10-roadmap)
+11. [Open questions](#11-open-questions)
 
 ---
 
-## 1. Задача
+## 1. Goal
 
-`rpa2src` превращает **сборку Ren'Py-игры, которую получает игрок**, в **проект
-разработчика**: папку, которую можно открыть в Ren'Py Launcher, запустить, править и
-снова собрать.
+`rpa2src` turns **the Ren'Py game build a player receives** into **a developer
+project**: a folder you can open in the Ren'Py Launcher, run, edit and build again.
 
-**Вход** — то, что лежит у игрока: папка `MyVN-1.2-pc`, `MyVN.app`, `.apk`, web-сборка
-или просто `game/` с `.rpa`/`.rpyc`.
+**Input** — what the player has: a `MyVN-1.2-pc` folder, `MyVN.app`, an `.apk`, a web
+build, or just `game/` with `.rpa`/`.rpyc` files.
 
-**Выход:**
+**Output:**
 
-- `game/**/*.rpy` — декомпилированные скрипты, **разложенные по исходным путям**
-  (путь берётся из AST, а не из имени `.rpyc` в архиве);
-- ассеты из всех `.rpa` по их логическим путям (`images/…`, `audio/…`, `gui/…`) — та
-  копия, которую реально видит движок;
-- переводы `game/tl/<язык>/`, `python-packages/`, шрифты и всё остальное как есть;
-- `old-game/` с оригинальными `.rpyc` — чтобы после пересборки грузились старые сохранения;
-- `.rpa2src/manifest.json` и отчёт: откуда взялся каждый файл и что пошло не так.
+- `game/**/*.rpy` — decompiled scripts, **laid out at their original paths** (taken from
+  the AST, not from the `.rpyc` names inside an archive);
+- assets from all `.rpa` archives at their logical paths (`images/…`, `audio/…`, `gui/…`)
+  — the copy the engine actually sees;
+- translations in `game/tl/<language>/`, `python-packages/`, fonts and everything else as is;
+- `old-game/` with the original `.rpyc` files — so old saves still load after a rebuild;
+- `.rpa2src/manifest.json` and a report: where every file came from and what went wrong.
 
-### 1.1 Сценарии
+### 1.1 Use cases
 
-| Сценарий | Что для него важно |
+| Use case | What matters |
 |---|---|
-| Перевод и локализация | точные `translate`-блоки, `tl/`, стабильные id реплик |
-| Моддинг | читаемый код, проект запускается, сейвы совместимы |
-| Восстановление своих потерянных исходников | максимальная точность и её проверка (`verify`) |
-| Исследование, архивирование | полнота, происхождение файлов, `inspect`/`ls` без распаковки |
+| Translation and localization | exact `translate` blocks, `tl/`, stable dialogue ids |
+| Modding | readable code, the project runs, saves stay compatible |
+| Recovering your own lost sources | maximum accuracy and a way to check it (`verify`) |
+| Research, preservation | completeness, file provenance, `inspect`/`ls` without unpacking |
 
-### 1.2 Не-цели первой версии
+### 1.2 Non-goals for v1
 
-- Декомпиляция Python-байткода (`.pyc`/`.pyo` модулей игры) — только детект и точка
-  расширения для плагина.
-- Сборка дистрибутивов — это делает Ren'Py SDK. Настройки упаковки (`build.archive`,
-  `build.classify`) и так восстанавливаются в декомпилированном `options.rpy`.
-- Копирование движка (`renpy/`, `lib/`) в проект — разработчики работают в SDK; мы
-  сообщаем нужную версию SDK.
-- GUI. Вместо него CLI отдаёт машиночитаемый поток событий (`--json`), поверх которого
-  GUI можно написать отдельно.
-- Расшифровка собственных схем защиты игры **без её запуска**. Офлайн-конвейер такие
-  схемы только обнаруживает; для них есть отдельный, явно включаемый режим внедрения
-  ([§5.10](#510-inject--режим-внедрения)), который запускает саму игру.
-- Ren'Py старше 6.18 — не поддерживается.
-
----
-
-## 2. Принципы
-
-Это инварианты: любое решение в коде проверяется на соответствие им.
-
-1. **Проект всегда запускается.** Если скрипт не удалось декомпилировать, в `game/`
-   кладётся оригинальный `.rpyc`, и игра работает в SDK той же версии. Худший исход —
-   «часть кода осталась в `.rpyc`», а не «сломанный проект».
-2. **Никакого исполнения недоверенного кода.** Индексы `.rpa` и содержимое `.rpyc` — это
-   pickle; `pickle.loads` на них означает выполнение произвольного кода. Используем только
-   ограниченный unpickler с белым списком и фейковыми классами. Единственные исключения
-   включаются явно: `verify` (компилирует проект в SDK) и режим внедрения (запускает
-   игру) — оба с предупреждением.
-3. **Полный учёт.** Каждый входной объект попадает ровно в одну категорию — `written`,
-   `fallback`, `skipped`, `shadowed`, `failed` — с причиной. Молча ничего не теряется.
-4. **Семантика движка.** Какая копия файла «настоящая», решается по тем же правилам, что в
-   `renpy.loader`: диск важнее архивов, тот же порядок архивов, регистронезависимость, NFC.
-5. **Детерминированность.** Тот же вход и та же версия rpa2src дают побайтно тот же выход
-   (кроме `generated_at` в manifest; `--reproducible` убирает и его).
-6. **Потоковая обработка.** Память не зависит от размера архивов: файлы копируются
-   потоком, архивы целиком не читаются.
-7. **Сначала библиотека.** Вся логика — в импортируемом пакете с типизированным API.
-   CLI — тонкий слой разбора аргументов и рендеринга.
+- Decompiling Python bytecode (`.pyc`/`.pyo` game modules) — detection and a plugin
+  extension point only.
+- Building distributions — the Ren'Py SDK does that. Packaging settings (`build.archive`,
+  `build.classify`) are recovered anyway in the decompiled `options.rpy`.
+- Copying the engine (`renpy/`, `lib/`) into the project — developers work in the SDK; we
+  report which SDK version is needed.
+- A GUI. Instead the CLI emits a machine-readable event stream (`--json`) on top of which
+  a GUI can be built separately.
+- Decrypting a game's own protection schemes **without running it**. The offline pipeline
+  only detects such schemes; for them there is a separate, explicitly enabled injection
+  mode ([§5.10](#510-inject--injection-mode)) that runs the game itself.
+- Ren'Py older than 6.18 — not supported.
 
 ---
 
-## 3. Предметная область
+## 2. Principles
 
-Кратко; байтовые раскладки и ссылки на код движка — в [FORMATS.md](FORMATS.md).
+These are invariants: every decision in the code is checked against them.
 
-### 3.1 Формы дистрибутива
+1. **The project always runs.** If a script fails to decompile, the original `.rpyc` is put
+   into `game/` and the game works in the SDK of the same version. The worst outcome is
+   "part of the code stayed in `.rpyc`", not "a broken project".
+2. **No execution of untrusted code.** `.rpa` indexes and `.rpyc` contents are pickle;
+   `pickle.loads` on them means arbitrary code execution. We only use a restricted
+   unpickler with an allowlist and fake classes. The only exceptions are enabled
+   explicitly: `verify` (compiles the project with the SDK) and injection mode (runs the
+   game) — both with a warning.
+3. **Full accounting.** Every input object ends up in exactly one category — `written`,
+   `fallback`, `skipped`, `shadowed`, `failed` — with a reason. Nothing is lost silently.
+4. **Engine semantics.** Which copy of a file is the "real" one is decided by the same
+   rules as in `renpy.loader`: disk beats archives, the same archive order,
+   case-insensitivity, NFC.
+5. **Determinism.** The same input and the same rpa2src version produce byte-identical
+   output (except `generated_at` in the manifest; `--reproducible` removes that too).
+6. **Streaming.** Memory use doesn't depend on archive size: files are copied as streams,
+   archives are never read whole.
+7. **Library first.** All logic lives in an importable package with a typed API. The CLI
+   is a thin layer for argument parsing and rendering.
 
-| Форма | Где лежит `game/` | Особенности |
+---
+
+## 3. Domain
+
+In brief; byte layouts and references to engine code are in [FORMATS.md](FORMATS.md).
+
+### 3.1 Distribution forms
+
+| Form | Where `game/` lives | Notes |
 |---|---|---|
-| PC (Windows/Linux) | `<Name>-<ver>-pc/game/` | рядом `Name.exe`, `Name.sh`, `renpy/`, `lib/` — по ним определяем версию |
+| PC (Windows/Linux) | `<Name>-<ver>-pc/game/` | next to `Name.exe`, `Name.sh`, `renpy/`, `lib/` — used to detect the version |
 | macOS | `<Name>.app/Contents/Resources/autorun/game/` | |
-| Android | `.apk`/`.aab` → `assets/x-game/…` | у каждого компонента пути префикс `x-`; в split-APK префикса нет |
-| Web | `game.zip` внутри web-сборки | |
-| «Голые» данные | любая папка с `.rpa`/`.rpyc` | версию определяем только по содержимому |
+| Android | `.apk`/`.aab` → `assets/x-game/…` | every path component has an `x-` prefix; split APKs have none |
+| Web | `game.zip` inside the web build | |
+| "Bare" data | any folder with `.rpa`/`.rpyc` | the version is detected from the content only |
 
-### 3.2 Что лежит в `game/`
+### 3.2 What's in `game/`
 
-| Файл | Что это | Что делаем |
+| File | What it is | What we do |
 |---|---|---|
-| `.rpa` (+ `.rpi` у v1) | архив: заголовок, сырые данные, zlib(pickle) индекс | индексируем и монтируем в VFS |
-| `.rpyc` / `.rpymc` | скомпилированный скрипт: zlib(pickle(AST)) в слотах | декомпилируем в `.rpy` / `.rpym` |
-| `.rpy` / `.rpym` / `*_ren.py` | исходник, иногда оставленный разработчиком | сверяем с `.rpyc`; если совпадает — берём оригинал (в нём комментарии) |
-| `images/`, `audio/`, `gui/`, шрифты, видео | ассеты | копируем побайтно |
-| `tl/<lang>/` | переводы (тоже `.rpyc`) | декомпилируем как обычно |
-| `python-packages/`, `*.py` | Python-модули | копируем; `.pyc`/`.pyo` без исходника — в отчёт |
-| `script_version.txt` | версия Ren'Py сборки, включает режим совместимости (`00compat.rpy`) | **сохраняем**, иначе в новом SDK изменится поведение игры |
-| `cache/`, `*.rpyb` | кеши байткода и шейдеров | пропускаем |
-| `saves/`, `log.txt`, `traceback.txt`, `errors.txt` | данные игрока | пропускаем всегда |
+| `.rpa` (+ `.rpi` for v1) | archive: header, raw data, zlib(pickle) index | index it and mount it into the VFS |
+| `.rpyc` / `.rpymc` | compiled script: zlib(pickle(AST)) in slots | decompile to `.rpy` / `.rpym` |
+| `.rpy` / `.rpym` / `*_ren.py` | source, sometimes left in by the developer | check against the `.rpyc`; if it matches, use the original (it has comments) |
+| `images/`, `audio/`, `gui/`, fonts, video | assets | copy byte for byte |
+| `tl/<lang>/` | translations (also `.rpyc`) | decompile as usual |
+| `python-packages/`, `*.py` | Python modules | copy; `.pyc`/`.pyo` without source — into the report |
+| `script_version.txt` | the Ren'Py version of the build; turns on compatibility mode (`00compat.rpy`) | **keep it**, otherwise the game behaves differently in a newer SDK |
+| `cache/`, `*.rpyb` | bytecode and shader caches | skip |
+| `saves/`, `log.txt`, `traceback.txt`, `errors.txt` | player data | always skip |
 
-### 3.3 Версии Ren'Py
+### 3.3 Ren'Py versions
 
-| Ren'Py | Python | Уровень поддержки |
+| Ren'Py | Python | Support level |
 |---|---|---|
 | 8.x | 3 | Tier 1 |
 | 7.x | 2.7 | Tier 1 |
-| 6.18 – 6.99 | 2.7 | Tier 2 (best effort, SL1-экраны) |
-| < 6.18 | 2 | **не поддерживается** (решено): `inspect` показывает версию, `convert` останавливается с `VER010` и подсказкой про ветку `legacy` unrpyc |
+| 6.18 – 6.99 | 2.7 | Tier 2 (best effort, SL1 screens) |
+| < 6.18 | 2 | **not supported** (decided): `inspect` shows the version, `convert` stops with `VER010` and points to unrpyc's `legacy` branch |
 
-Версия нужна, чтобы выбрать **профиль**: набор фейковых классов AST, правила
-`init offset`, SL1 или SL2, кодировку строк в py2-pickle, правила поиска архивов.
+The version is needed to pick a **profile**: the set of fake AST classes, `init offset`
+rules, SL1 or SL2, string encoding in py2 pickles, archive discovery rules.
 
 ---
 
-## 4. Ключевые решения
+## 4. Key decisions
 
-### Р1. Язык — Python ≥ 3.11
+### D1. Language: Python ≥ 3.11
 
-| Критерий | Python | Rust | Go |
+| Criterion | Python | Rust | Go |
 |---|---|---|---|
-| Pickle с классами Ren'Py | стандартный `Unpickler` с переопределённым `find_class` — полно и безопасно | своя pickle-VM: `serde-pickle` не умеет произвольные классы и `REDUCE` в нужном виде | `gopickle` — частично |
-| Декомпилятор | портируем unrpyc (MIT, годы фиксов под версии Ren'Py) | переписывать всё с нуля | то же |
-| Python-AST (SL1, выражения) | модуль `ast` из коробки | свой парсер и принтер | то же |
-| Скорость распаковки | упирается в диск; поток + пул потоков ≈ скорость диска | быстрее, но выигрыш съедает диск | быстрее |
-| Дистрибуция для не-программистов | PyPI + бинарь PyInstaller (~15–25 МБ) | один статический бинарь | один бинарь |
-| Контрибьюторы | моддинг-сообщество Ren'Py пишет на Python | узкий круг | узкий круг |
+| Pickle with Ren'Py classes | standard `Unpickler` with an overridden `find_class` — complete and safe | own pickle VM: `serde-pickle` can't handle arbitrary classes and `REDUCE` the way we need | `gopickle` — partially |
+| Decompiler | port unrpyc (MIT, years of fixes for Ren'Py versions) | rewrite everything from scratch | same |
+| Python AST (SL1, expressions) | the `ast` module out of the box | own parser and printer | same |
+| Extraction speed | disk-bound; streaming + thread pool ≈ disk speed | faster, but the disk eats the gain | faster |
+| Distribution to non-programmers | PyPI + PyInstaller binary (~15–25 MB) | a single static binary | a single binary |
+| Contributors | the Ren'Py modding community writes Python | a narrow circle | a narrow circle |
 
-**Решение: Python 3.11+.** Самая дорогая и рискованная часть, декомпилятор, существует
-только на Python и завязана на семантику pickle и AST Ren'Py, которую естественнее всего
-воспроизводить на самом Python. Скорость распаковки ограничена диском, а не языком.
+**Decision: Python 3.11+.** The most expensive and riskiest part, the decompiler, exists
+only in Python and is tied to Ren'Py's pickle and AST semantics, which are most naturally
+reproduced in Python itself. Extraction speed is bound by the disk, not the language.
 
-Почему именно 3.11: `tomllib` для конфига без зависимостей, заметно быстрее 3.10,
-`add_note()` для диагностики. Поддержка 3.10 закончилась в октябре 2026.
+Why 3.11 specifically: `tomllib` for dependency-free config, noticeably faster than 3.10,
+`add_note()` for diagnostics. Support for 3.10 ended in October 2026.
 
-**Когда пересматривать:** если профилирование покажет горячий участок, который не
-лечится потоковой обработкой (например, массовый XOR или сканирование при
-деобфускации), этот участок выносится в опциональное нативное расширение (Rust + PyO3)
-за тем же интерфейсом. Архитектура при этом не меняется.
+**When to revisit:** if profiling shows a hot spot that streaming can't fix (e.g. bulk XOR
+or scanning during deobfuscation), that piece moves into an optional native extension
+(Rust + PyO3) behind the same interface. The architecture doesn't change.
 
-### Р2. Декомпилятор — свой модуль, портированный из unrpyc
+### D2. Decompiler: our own module, ported from unrpyc
 
-[unrpyc](https://github.com/CensoredUsername/unrpyc) (MIT) — эталон: Ren'Py 6.18–8.x на
-Python 3, ATL, SL1/SL2, translate, testcase, `--try-harder`. Варианты:
+[unrpyc](https://github.com/CensoredUsername/unrpyc) (MIT) is the reference: Ren'Py
+6.18–8.x on Python 3, ATL, SL1/SL2, translate, testcase, `--try-harder`. Options:
 
-- **(а) вызывать как внешний процесс** — нет контроля над диагностикой, путями, профилями;
-- **(б) писать с нуля** — теряем многолетние фиксы под конкретные версии Ren'Py;
-- **(в) портировать в `rpa2src.decompile` с сохранением авторства** и перестроить под нашу
-  архитектуру: профили версий, структурированные диагностики, двухпроходный режим,
-  writer с картой строк.
+- **(a) run it as an external process** — no control over diagnostics, paths, profiles;
+- **(b) write from scratch** — we lose years of fixes for specific Ren'Py versions;
+- **(c) port it into `rpa2src.decompile` with attribution** and rebuild it around our
+  architecture: version profiles, structured diagnostics, two-pass mode, a writer with a
+  line map.
 
-**Решение: (в).** MIT совместима с нашей MIT. В `THIRD_PARTY_NOTICES.md` — копирайт
-unrpyc и коммит, с которого сделан порт; исправления из апстрима переносим вручную по
-его changelog'у.
+**Decision: (c).** MIT is compatible with our MIT. `THIRD_PARTY_NOTICES.md` records the
+unrpyc copyright and the commit the port was made from; upstream fixes are carried over
+by hand from its changelog.
 
-### Р3. Архивы — свой код
+### D3. Archives: our own code
 
-Форматы RPA простые (≈300 строк). unrpa распространяется под **GPL-3.0**, его код
-**не копируем** — проект под MIT. Реализуем по исходникам `renpy/loader.py` (MIT) и
-собственным тестам; неофициальные варианты — по образцам файлов.
+RPA formats are simple (≈300 lines). unrpa is licensed under **GPL-3.0**, so we **do not
+copy** its code — this project is MIT. We implement from the `renpy/loader.py` source
+(MIT) and our own tests; unofficial variants from sample files.
 
-### Р4. Безопасная распаковка pickle и изоляция
+### D4. Safe unpickling and isolation
 
-- `SafeUnpickler(pickle.Unpickler)`: `find_class` возвращает только фейковые классы из
-  реестра профиля. Всё вне белого списка — ошибка `SEC001`; с `--permissive` — инертная
-  заглушка с записью в отчёт. `persistent_load` запрещён.
-- zlib распаковывается через `decompressobj` с лимитом размера (защита от zip-бомб).
-- Декомпиляция идёт в пуле процессов с таймаутом на файл: патологический файл не вешает
-  и не роняет весь прогон.
+- `SafeUnpickler(pickle.Unpickler)`: `find_class` returns only fake classes from the
+  profile's registry. Anything outside the allowlist is error `SEC001`; with
+  `--permissive`, an inert stub recorded in the report. `persistent_load` is forbidden.
+- zlib is decompressed through `decompressobj` with a size limit (zip-bomb protection).
+- Decompilation runs in a process pool with a per-file timeout: a pathological file can't
+  hang or crash the whole run.
 
-### Р5. Ноль runtime-зависимостей
+### D5. Zero runtime dependencies
 
-Только stdlib: `zlib`, `pickle`, `struct`, `zipfile`, `tarfile`, `tomllib`, `argparse`,
-`concurrent.futures`, `hashlib`. Так проще собрать один бинарь, проще аудит, работает в
-любом окружении. Прогресс-бар и цвета — свой небольшой рендерер (≈200 строк),
-`NO_COLOR` уважается. Всё необязательное (например, `.7z` на входе) — через плагины.
+Stdlib only: `zlib`, `pickle`, `struct`, `zipfile`, `tarfile`, `tomllib`, `argparse`,
+`concurrent.futures`, `hashlib`. This makes a single-binary build easier, makes auditing
+easier, and works in any environment. The progress bar and colors are a small renderer of
+our own (≈200 lines); `NO_COLOR` is respected. Anything optional (e.g. `.7z` input) goes
+through plugins.
 
-### Р6. Совместимость сохранений через `old-game/`
+### D6. Save compatibility via `old-game/`
 
-Ren'Py присваивает каждому стейтменту имя; на этих именах держатся сейвы и rollback.
-При компиляции `.rpy` движок подтягивает старые имена из `old-game/<файл>.rpyc` и из
-`.rpyc`, лежащего рядом (`Script.load_file` → `merge_names`). Поэтому оригинальные `.rpyc`
-кладём в `old-game/` (или рядом с `.rpy` для версий без этого механизма). После
-пересборки старые сейвы игроков продолжают загружаться. Режим задаётся `--names`.
+Ren'Py gives every statement a name; saves and rollback depend on these names. When
+compiling a `.rpy`, the engine pulls the old names from `old-game/<file>.rpyc` and from
+the `.rpyc` next to the source (`Script.load_file` → `merge_names`). So the original
+`.rpyc` files go into `old-game/` (or next to the `.rpy` for versions without this
+mechanism). After a rebuild, players' old saves keep loading. Controlled by `--names`.
 
-### Р7. Защиты и обфускация — через стратегии
+### D7. Protections and obfuscation: strategies
 
-Стандартный путь строгий и быстрый. Для нестандартных заголовков и слотов есть набор
-стратегий (аналог `--try-harder` в unrpyc): каждая — отдельная функция, которая обязана
-проверить свой результат. Новые стратегии добавляются плагинами.
+The standard path is strict and fast. For non-standard headers and slots there is a set of
+strategies (similar to unrpyc's `--try-harder`): each is a separate function that must
+validate its own result. New strategies are added via plugins.
 
-Схемы, где игра расшифровывает файлы своим кодом (`config.file_open_callback`, свои
-`archive_handlers`, подменённые функции движка), офлайн-конвейер **обнаруживает** — после
-декомпиляции этот код виден — и сообщает в отчёте с указанием места и подсказкой
-`--inject`. Расшифровывает их режим внедрения: игра сама отдаёт данные своим же
-загрузчиком ([§5.10](#510-inject--режим-внедрения)). Стратегии и внедрение не исключают, а
-дополняют друг друга: стратегии работают без запуска игры, внедрение — когда стратегий
-не хватило.
+Schemes where the game decrypts files with its own code (`config.file_open_callback`, its
+own archive handlers, replaced engine functions) are **detected** by the offline pipeline
+— after decompilation that code is visible — and reported with the location and a
+`--inject` hint. Injection mode decrypts them: the game hands over the data through its
+own loader ([§5.10](#510-inject--injection-mode)). Strategies and injection complement
+each other: strategies work without running the game, injection is for when strategies
+aren't enough.
 
-### Р8. Режим внедрения — в ядре, только снятие данных
+### D8. Injection mode: in core, data capture only
 
-Решено делать в ядре, а не плагином: снятые данные должны встраиваться в VFS и в
-`convert` так же, как архивы, и плагинному API пришлось бы открыть для этого слишком
-много.
+Decided to put it in core rather than in a plugin: captured data has to plug into the VFS
+and `convert` the same way archives do, and the plugin API would have to expose too much
+for that.
 
-Ключевое отличие от `un.rpyc`: **внедряемый код ничего не декомпилирует**. Он только
-просит игру отдать скрипты и файлы её же функциями и складывает их в стандартном
-формате, а декомпилирует наш обычный офлайн-декомпилятор. Поэтому:
+The key difference from `un.rpyc`: **the injected code doesn't decompile anything**. It
+only asks the game for its scripts and files through the game's own functions and stores
+them in the standard format; our regular offline decompiler does the decompiling. So:
 
-- декомпилятор один, без раскола на версии под Python 2 (Ren'Py 6/7) и Python 3 (Ren'Py 8);
-- внедряемый код маленький (≈150 строк на общем подмножестве py2/py3) и читается глазами;
-- все проверки, диагностики и отчёт — те же, что для обычного `convert`.
+- there is one decompiler, without a split between Python 2 (Ren'Py 6/7) and Python 3
+  (Ren'Py 8) versions;
+- the injected code is small (≈150 lines in the common py2/py3 subset) and readable;
+- all checks, diagnostics and the report are the same as for a regular `convert`.
 
 ---
 
-## 5. Архитектура
+## 5. Architecture
 
-### 5.1 Слои
+### 5.1 Layers
 
 ```
 ┌──────────────────────────────── rpa2src.cli ─────────────────────────────────┐
-│ argparse · рендер прогресса (TTY) · --json (NDJSON) · коды выхода · drag&drop│
+│     argparse · progress (TTY) · --json (NDJSON) · exit codes · drag&drop     │
 └──────────────────────────────────────┬───────────────────────────────────────┘
                                        │
 ┌──────────────────────────────── rpa2src.api ─────────────────────────────────┐
@@ -251,221 +252,222 @@ Ren'Py присваивает каждому стейтменту имя; на �
        ┌───────────┬───────────┬───────┴─────┬─────────────┬────────────┐
        ▼           ▼           ▼             ▼             ▼            ▼
     probe        vfs       pipeline      decompile      project    verify, inject
-  что за игра,  диск +    план, задачи,  rpyc → AST →   дерево,    запускают SDK
-  версия,       архивы,   исполнение,    .rpy           manifest,  или игру:
-  профиль       дамп,     журнал                        отчёт      AST-diff,
-                overlay                                            снятие дампа
+  which game,   disk +    plan, jobs,    rpyc → AST →   tree,      run the SDK
+  version,      archives, execution,     .rpy           manifest,  or the game:
+  profile       dump,     journal                       report     AST diff,
+                overlay                                            dump capture
        │           │           │             │
        └───────────┴─────┬─────┴─────────────┘
                          ▼
                       formats ◄──── deobf ◄──── plugins
-       rpa, rpyc-контейнер, SafeUnpickler, безопасный zlib
-       (чистые парсеры поверх BinaryIO, без побочных эффектов)
+       rpa, rpyc container, SafeUnpickler, safe zlib
+       (pure parsers over BinaryIO, no side effects)
 ```
 
-Зависимости идут только вниз. `formats` ничего не знает о файловой системе, CLI и
-прогрессе — это чистые парсеры поверх `BinaryIO`, их легко тестировать и фаззить.
+Dependencies only point down. `formats` knows nothing about the file system, the CLI or
+progress — these are pure parsers over `BinaryIO`, easy to test and fuzz.
 
-### 5.2 Конвейер `convert`
+### 5.2 The `convert` pipeline
 
 ```
-вход ─► Locate ─► Probe ─► Mount ─► Scan ─► Plan ─► Execute ─────────► Assemble ─► (Verify)
-        что за    платф.,  VFS:     дешёвый  задачи  ├ ассеты: потоки,  дерево,
-        путь      версия,  диск +   проход   и кон-  │   поток, sha256  old-game,
-                  профиль  архивы   по AST   фликты  └ скрипты:         manifest,
-                                                       процессы         отчёт, git
+input ─► Locate ─► Probe ─► Mount ─► Scan ─► Plan ─► Execute ─────────► Assemble ─► (Verify)
+         which     platf.,  VFS:     cheap    jobs    ├ assets: threads,  tree,
+         path      version, disk +   AST      and     │   stream, sha256  old-game,
+                   profile  archives pass     confl.  └ scripts:          manifest,
+                                                        processes         report, git
 ```
 
-Стадия **Scan** нужна потому, что часть правил определяется кодом самой игры. Это
-быстрый проход по AST всех скриптов (без генерации текста), который собирает:
+The **Scan** stage exists because some rules are defined by the game's own code. It is a
+fast pass over the AST of all scripts (no text generation) that collects:
 
-- `config.force_archives`, `config.renamed_files`, `config.file_open_callback` — влияют на
-  то, какие копии файлов видит движок, и на признаки собственной защиты;
-- `renpy.register_sl_displayable(...)` — пользовательские элементы экранов, без которых
-  нельзя корректно декомпилировать `screen` (см. [§5.5](#55-decompile--rpyc--rpy));
-- пути исходников из `node.filename` — чтобы заранее найти конфликты имён.
+- `config.force_archives`, `config.renamed_files`, `config.file_open_callback` — they
+  affect which copies of files the engine sees, and signal a custom protection;
+- `renpy.register_sl_displayable(...)` — user-defined screen elements, without which
+  `screen` can't be decompiled correctly (see [§5.5](#55-decompile--rpyc--rpy));
+- source paths from `node.filename` — to find name conflicts up front.
 
-Каждая стадия публикует события (`StageStarted`, `Progress`, `ItemDone`, `Diagnostic`,
-`Summary`) в шину; CLI их рендерит, `--json` сериализует как есть.
+Each stage publishes events (`StageStarted`, `Progress`, `ItemDone`, `Diagnostic`,
+`Summary`) to a bus; the CLI renders them, `--json` serializes them as is.
 
-### 5.3 probe — что это за игра
+### 5.3 probe — identifying the game
 
-**Locate**: путь → `GameRoot`. Понимает `.exe`/`.sh` (берём папку), `.app`,
-`.apk`/`.aab`/`.zip`/`.tar.*` (монтируем как архив, без распаковки на диск), `game/` или
-любую папку внутри игры (поднимаемся до корня), одиночные `.rpa` и `.rpyc`.
+**Locate**: path → `GameRoot`. Understands `.exe`/`.sh` (takes the folder), `.app`,
+`.apk`/`.aab`/`.zip`/`.tar.*` (mounted as an archive, not unpacked to disk), `game/` or
+any folder inside a game (walks up to the root), single `.rpa` and `.rpyc` files.
 
-**Версия** — собираем улики, у каждой свой вес:
+**Version** — we collect evidence, each piece with its own weight:
 
-| Улика | Пример | Надёжность |
+| Evidence | Example | Reliability |
 |---|---|---|
-| `renpy/vc_version.py`, `renpy/__init__.py` (при отсутствии — байтовый поиск в `.pyc`/`.pyo`) | `8.3.4.24120703` | высокая |
-| `log.txt` в корне (если игру запускали) | `Ren'Py 7.4.11.2266` | высокая |
-| `script_version.txt` | `(7, 4, 11)` | средняя |
-| `lib/py2-*`, `lib/py3-*`, `lib/python2.7` | поколение Python | средняя |
-| содержимое `.rpyc`: набор классов и атрибутов AST, типы строк в pickle | | низкая, зато есть всегда |
+| `renpy/vc_version.py`, `renpy/__init__.py` (if missing — byte search in `.pyc`/`.pyo`) | `8.3.4.24120703` | high |
+| `log.txt` in the root (if the game has been run) | `Ren'Py 7.4.11.2266` | high |
+| `script_version.txt` | `(7, 4, 11)` | medium |
+| `lib/py2-*`, `lib/py3-*`, `lib/python2.7` | Python generation | medium |
+| `.rpyc` content: set of AST classes and attributes, string types in the pickle | | low, but always available |
 
-Итог — `RenpyVersion(major, minor, patch, python=2|3, confidence, evidence=[…])`.
-Флаг `--renpy-version` перекрывает автоопределение.
+The result is `RenpyVersion(major, minor, patch, python=2|3, confidence, evidence=[…])`.
+The `--renpy-version` flag overrides detection.
 
-**Профиль** выбирается по версии: реестр фейковых классов, переименования атрибутов
-между версиями, SL1/SL2, правила `init offset`, правила поиска архивов. Для неизвестной
-версии берётся ближайший профиль и выдаётся предупреждение `VER002`.
+**Profile** is chosen by version: the fake-class registry, attribute renames between
+versions, SL1/SL2, `init offset` rules, archive discovery rules. For an unknown version
+the nearest profile is used and warning `VER002` is issued.
 
-**Признаки защит**: нестандартные заголовки архивов, `.rpyc` без `RENPY RPC2`,
-неожиданные слоты, данные, которые не распаковываются zlib.
+**Protection fingerprints**: non-standard archive headers, `.rpyc` without
+`RENPY RPC2`, unexpected slots, data that doesn't decompress with zlib.
 
-### 5.4 vfs — виртуальная файловая система игры
+### 5.4 vfs — the game's virtual file system
 
 ```python
 @dataclass(frozen=True)
 class Entry:
-    logical: str            # путь, как его видит Ren'Py: "images/bg park.png"
-    raw_name: str | bytes   # как записан в индексе (для отчёта)
+    logical: str            # path as Ren'Py sees it: "images/bg park.png"
+    raw_name: str | bytes   # as written in the index (for the report)
     size: int
     origin: Origin          # LooseFile(path) | ArchiveMember(archive, segments) | ZipMember(zip, name)
 
 class Source(Protocol):
     id: str                                    # "dir:game", "rpa:game/images.rpa", "apk:base.apk"
     def entries(self) -> Iterable[Entry]: ...
-    def open(self, entry: Entry) -> BinaryIO: ...  # поток; сегменты и prefix RPA склеиваются на лету
+    def open(self, entry: Entry) -> BinaryIO: ...  # a stream; RPA segments and prefix are joined on the fly
 ```
 
-Источники: `DirSource`, `RpaSource` (v1–v3 и варианты), `ZipSource` (APK с
-`x-`-префиксами, web `game.zip`, zip-дистрибутив), `TarSource`, `DumpSource` (результат
-режима внедрения, [§5.10](#510-inject--режим-внедрения)).
+Sources: `DirSource`, `RpaSource` (v1–v3 and variants), `ZipSource` (APK with `x-`
+prefixes, web `game.zip`, zip distribution), `TarSource`, `DumpSource` (output of
+injection mode, [§5.10](#510-inject--injection-mode)).
 
-`OverlayVFS` воспроизводит `renpy.loader`:
+`OverlayVFS` reproduces `renpy.loader`:
 
-1. файлы на диске важнее архивов (если игра не включила `config.force_archives`);
-2. архивы перебираются в порядке **убывания** имени (`arc_files.sort(reverse=True)`),
-   побеждает первый, где есть файл; в новых версиях архивы ищутся рекурсивно, в старых —
-   только в корне `game/` (это часть профиля);
-3. поиск регистронезависимый, с NFC-нормализацией. Поэтому коллизии вида
-   `BG.png`/`bg.png` находятся заранее — на Windows и macOS эти файлы перезаписали бы
-   друг друга;
-4. проигравшие копии получают статус `shadowed` с указанием победителя;
-   `--keep-shadowed` сохраняет их в `.rpa2src/shadowed/`.
+1. files on disk beat archives (unless the game sets `config.force_archives`);
+2. archives are tried in **descending** name order (`arc_files.sort(reverse=True)`), the
+   first one containing the file wins; in new versions archives are found recursively, in
+   old ones only at the top of `game/` (this is part of the profile);
+3. lookup is case-insensitive with NFC normalization. So collisions like
+   `BG.png`/`bg.png` are found up front — on Windows and macOS those files would
+   overwrite each other;
+4. losing copies get the `shadowed` status with the winner recorded; `--keep-shadowed`
+   keeps them in `.rpa2src/shadowed/`.
 
-`SafePath` превращает логический путь в путь на диске. Он отклоняет или переименовывает
-`..`, абсолютные пути, `C:`, обратные слэши, NUL, имена `CON`/`PRN`/`AUX`/`NUL`/`COM1…`,
-точки и пробелы в конце имени. Итоговый путь обязан лежать внутри корня вывода
-(`resolve()` + `is_relative_to`), по симлинкам не ходим. Каждое переименование
-записывается в manifest.
+`SafePath` turns a logical path into an on-disk path. It rejects or renames `..`,
+absolute paths, `C:`, backslashes, NUL, the names `CON`/`PRN`/`AUX`/`NUL`/`COM1…`, and
+trailing dots and spaces. The resulting path must lie inside the output root
+(`resolve()` + `is_relative_to`); symlinks are not followed. Every rename is recorded in
+the manifest.
 
 ### 5.5 decompile — `.rpyc` → `.rpy`
 
 ```
-bytes ─► Container ─► slot 1 (запасной: slot 2) ─► zlib (с лимитом) ─► SafeUnpickler(profile) ─► (meta, stmts)
-      ─► Passes (эвристики) ─► Emitters: script · ATL · SL2 · SL1 · translate · testcase ─► Writer ─► .rpy + диагностики
+bytes ─► Container ─► slot 1 (fallback: slot 2) ─► zlib (limited) ─► SafeUnpickler(profile) ─► (meta, stmts)
+      ─► Passes (heuristics) ─► Emitters: script · ATL · SL2 · SL1 · translate · testcase ─► Writer ─► .rpy + diagnostics
 ```
 
-- **Container** понимает RPC2 (таблица слотов) и legacy (весь файл — zlib). Слот 1 хранит
-  AST *до* статических трансформаций, то есть ближе к исходнику; слот 2 — после. В хвосте
-  лежит MD5 исходника; по нему проверяем, что оставленный разработчиком `.rpy`
-  соответствует `.rpyc`.
-- **Фейковые классы** (`renpy.ast.*`, `renpy.atl.*`, `renpy.sl2.slast.*`,
-  `renpy.screenlang.*`, `renpy.revertable.*` и т.д.) описаны в профиле. Есть
-  специализированные (`PyExpr` как `str` с `filename`/`linenumber`, `PyCode` с `source`) и
-  общий `FakeObject` для неизвестных классов, который порождает диагностику.
-- **Путь выходного файла** берётся из `node.filename` (`game/chapters/ch1.rpy`), а не из
-  имени `.rpyc` в архиве. Абсолютные пути разработчика (`C:\Users\dev\MyVN\game\…`)
-  обрезаются до части после `game/`. Если два `.rpyc` претендуют на один путь —
-  диагностика `DEC005`, второй получает суффикс. Исходник `foo_ren.py` выводится как
-  `foo.rpy` (у `_ren.py` свой синтаксис).
-- **Номера строк сохраняются.** У каждого узла есть `linenumber`; `Writer` вставляет
-  пустые строки так, чтобы стейтменты оказались на исходных строках, когда это возможно
-  (`--line-layout preserve|compact`). Трейсбеки остаются осмысленными, сравнивать с
-  чужими патчами и переводами проще.
-- **Двухпроходный режим** (улучшение по сравнению с unrpyc): стадия Scan собирает
-  пользовательские SL-displayables из `renpy.register_sl_displayable(...)`, и экраны
-  декомпилируются уже с этим знанием. Ручной `--sl-displayable` остаётся как оверрайд.
-- **Эвристики** (passes): восстановление `init offset`, однострочные `$`,
-  `python early/hide/in store`, `menu` с `set` и аргументами, атрибуты и `id` у реплик,
-  `show layer` и `camera`, `translate`-блоки, `define`/`default` с указанием стора.
-- **Python-код** в AST хранится исходным текстом (`PyCode.source`, `PyExpr`) и
-  восстанавливается дословно. SL1 (Ren'Py 6) хранит Python-AST — для него нужен
-  кодогенератор: `ast.unparse` для py3-AST, свой принтер для py2-AST (Tier 2).
-- **Отказы — по файлу целиком.** Файл декомпилируется полностью или не декомпилируется
-  совсем. При ошибке оригинальный `.rpyc` кладётся в `game/` (проект запускается),
-  частичный вывод — в `.rpa2src/partial/<путь>.rpy` для ручного разбора, в отчёт идёт
-  диагностика с типом узла и номером строки.
+- **Container** understands RPC2 (slot table) and legacy (the whole file is zlib). Slot 1
+  holds the AST *before* static transforms, i.e. closer to the source; slot 2 — after. The
+  trailer holds the MD5 of the source; we use it to check that a `.rpy` left in by the
+  developer matches the `.rpyc`.
+- **Fake classes** (`renpy.ast.*`, `renpy.atl.*`, `renpy.sl2.slast.*`,
+  `renpy.screenlang.*`, `renpy.revertable.*`, etc.) are described in the profile. Some are
+  specialized (`PyExpr` as a `str` with `filename`/`linenumber`, `PyCode` with `source`),
+  and a generic `FakeObject` handles unknown classes and emits a diagnostic.
+- **The output file path** comes from `node.filename` (`game/chapters/ch1.rpy`), not from
+  the `.rpyc` name in the archive. The developer's absolute paths
+  (`C:\Users\dev\MyVN\game\…`) are trimmed to the part after `game/`. If two `.rpyc`
+  files claim the same path — diagnostic `DEC005`, the second one gets a suffix. A
+  `foo_ren.py` source is written as `foo.rpy` (`_ren.py` has its own syntax).
+- **Line numbers are preserved.** Every node has a `linenumber`; the `Writer` inserts
+  blank lines so statements land on their original lines where possible
+  (`--line-layout preserve|compact`). Tracebacks stay meaningful, and comparing with
+  third-party patches and translations is easier.
+- **Two-pass mode** (an improvement over unrpyc): the Scan stage collects user-defined SL
+  displayables from `renpy.register_sl_displayable(...)`, and screens are decompiled with
+  that knowledge. Manual `--sl-displayable` remains as an override.
+- **Heuristics** (passes): reconstructing `init offset`, one-line `$`,
+  `python early/hide/in store`, `menu` with `set` and arguments, dialogue attributes and
+  `id`, `show layer` and `camera`, `translate` blocks, `define`/`default` with a store.
+- **Python code** is stored in the AST as source text (`PyCode.source`, `PyExpr`) and is
+  recovered verbatim. SL1 (Ren'Py 6) stores a Python AST — it needs a code generator:
+  `ast.unparse` for py3 ASTs, our own printer for py2 ASTs (Tier 2).
+- **Failures are per whole file.** A file either decompiles completely or not at all. On
+  failure the original `.rpyc` goes into `game/` (the project runs), the partial output
+  goes into `.rpa2src/partial/<path>.rpy` for manual inspection, and a diagnostic with the
+  node type and line number goes into the report.
 
-**Что теряется необратимо** (пишем в README и в отчёте): комментарии; форматирование
-Ren'Py-синтаксиса; точная форма записи там, где разные варианты синтаксиса дают одинаковый
-AST; `init offset` восстанавливается эвристикой.
+**What is lost irreversibly** (stated in the README and the report): comments;
+formatting of Ren'Py syntax; the exact form of code where several syntax variants
+produce the same AST; `init offset` is reconstructed heuristically.
 
-### 5.6 deobf — стратегии для нестандартных форматов
+### 5.6 deobf — strategies for non-standard formats
 
 ```python
 class ArchiveStrategy(Protocol):
     name: str
-    def probe(self, head: bytes) -> float: ...            # уверенность 0..1 по первым байтам
-    def read_index(self, f: BinaryIO, size: int) -> Index: ...  # обязана проверить: смещения внутри файла и т.д.
+    def probe(self, head: bytes) -> float: ...                  # confidence 0..1 from the first bytes
+    def read_index(self, f: BinaryIO, size: int) -> Index: ...  # must validate: offsets inside the file, etc.
 
-class RpycExtractor(Protocol): ...   # где лежат данные: слоты RPC2, legacy, скан заголовков, скан zlib-потоков
-class RpycDecryptor(Protocol): ...   # как снять слой: zlib, base64, hex, string-escape, XOR…
+class RpycExtractor(Protocol): ...   # where the data is: RPC2 slots, legacy, header scan, zlib-stream scan
+class RpycDecryptor(Protocol): ...   # how to strip a layer: zlib, base64, hex, string-escape, XOR…
 ```
 
-Порядок: сначала строгие стратегии; с `--try-harder` — эвристики. Перебираются
-комбинации экстракторов и декрипторов с ограничением глубины; результат принимается,
-только если распаковывается в `(dict, list)` с узлами `renpy.ast`. Для RPA с неизвестным
-заголовком: смещение индекса берётся из первой строки, а ключ XOR выводится из
-требования, что смещения и длины всех записей должны попадать в файл.
+Order: strict strategies first; with `--try-harder`, heuristics. Combinations of
+extractors and decryptors are tried with a depth limit; a result is accepted only if it
+unpickles into `(dict, list)` with `renpy.ast` nodes. For an RPA with an unknown header:
+the index offset is taken from the first line, and the XOR key is derived from the
+requirement that every entry's offset and length must fall inside the file.
 
-### 5.7 pipeline — планирование и исполнение
+### 5.7 pipeline — planning and execution
 
-- **Plan** — чистая функция `(VFS, ScanResult, Options) → Plan`. Это детерминированно
-  отсортированный список задач `ExtractAsset | DecompileScript | UseOriginalSource |
-  CopyAsIs | Skip(reason)`. `--dry-run` печатает план и выходит.
+- **Plan** is a pure function `(VFS, ScanResult, Options) → Plan`. It is a
+  deterministically sorted list of jobs `ExtractAsset | DecompileScript |
+  UseOriginalSource | CopyAsIs | Skip(reason)`. `--dry-run` prints the plan and exits.
 - **Execute**:
-  - ассеты — пул потоков (ввод-вывод отпускает GIL). Задачи сгруппированы по архиву и
-    отсортированы по смещению, чтобы читать последовательно (важно для HDD). Копирование
-    через `os.pread` с буфером 1 МиБ, sha256 считается на лету;
-  - скрипты — пул процессов (это CPU-bound), с таймаутом на файл. Падение воркера даёт
-    `failed` для одного файла, а не для всего прогона;
-  - `-j/--jobs` по умолчанию равен числу ядер.
-- **Атомарность и докачка.** Запись идёт во временный файл, затем `os.replace`. Журнал
-  выполненных задач (`.rpa2src/journal.ndjson`) позволяет `--resume` продолжить с места
-  остановки, пропуская файлы с совпадающими размером и хешем.
-- **Отмена.** По Ctrl+C текущие файлы дописываются, manifest и отчёт сохраняются со
-  статусом `interrupted`, код выхода 130.
+  - assets — a thread pool (I/O releases the GIL). Jobs are grouped by archive and sorted
+    by offset to read sequentially (matters on HDDs). Copying uses `os.pread` with a 1 MiB
+    buffer; sha256 is computed on the fly;
+  - scripts — a process pool (CPU-bound), with a per-file timeout. A worker crash means
+    `failed` for one file, not for the whole run;
+  - `-j/--jobs` defaults to the number of cores.
+- **Atomicity and resume.** Writes go to a temp file, then `os.replace`. A journal of
+  completed jobs (`.rpa2src/journal.ndjson`) lets `--resume` continue where it stopped,
+  skipping files with matching size and hash.
+- **Cancellation.** On Ctrl+C the current files are finished, the manifest and report are
+  saved with status `interrupted`, exit code 130.
 
-### 5.8 project — сборка проекта
+### 5.8 project — assembling the project
 
 ```
 MyVN-1.2-pc-src/
 ├── game/
 │   ├── script.rpy  options.rpy  screens.rpy  gui.rpy
-│   ├── chapters/ch1.rpy          ← путь из AST
+│   ├── chapters/ch1.rpy          ← path from the AST
 │   ├── images/  audio/  gui/  fonts/  …
 │   ├── tl/russian/…
 │   ├── python-packages/…
-│   ├── script_version.txt         ← сохранён: режим совместимости
-│   └── screens.rpyc               ← только фолбэки для того, что не декомпилировалось
-├── old-game/                      ← оригинальные .rpyc: старые сейвы грузятся
+│   ├── script_version.txt         ← kept: compatibility mode
+│   └── screens.rpyc               ← fallbacks only, for what didn't decompile
+├── old-game/                      ← original .rpyc files: old saves load
 ├── .rpa2src/
-│   ├── manifest.json              ← происхождение и sha256 каждого файла
-│   ├── report.md                  ← отчёт для человека
-│   ├── partial/                   ← частичные результаты упавших файлов
-│   ├── stale-sources/             ← устаревшие .rpy, найденные в игре
-│   └── shadowed/                  ← (--keep-shadowed) перекрытые копии
-└── .gitignore                     ← стандартный для Ren'Py: *.rpyc, cache/, saves/, log.txt…
+│   ├── manifest.json              ← provenance and sha256 of every file
+│   ├── report.md                  ← human-readable report
+│   ├── partial/                   ← partial output of failed files
+│   ├── stale-sources/             ← outdated .rpy files found in the game
+│   └── shadowed/                  ← (--keep-shadowed) shadowed copies
+└── .gitignore                     ← standard for Ren'Py: *.rpyc, cache/, saves/, log.txt…
 ```
 
-Правила сборки:
+Assembly rules:
 
-- **`.rpa` в проект не попадают.** Архивы — артефакт сборки. Настройки упаковки
-  (`build.archive`, `build.classify`) есть в декомпилированном `options.rpy`, и
-  «Build Distributions» в SDK соберёт игру так же, как её собрал автор.
-- **Оригинальные `.rpy` из игры** используются вместо декомпиляции, если их MD5 совпадает
-  с хвостом `.rpyc` (`--prefer-source auto`). Устаревший `.rpy` уходит в
-  `.rpa2src/stale-sources/`, в проект идёт декомпиляция. Ren'Py не загружает `.rpy` из
-  архивов, поэтому забытые там исходники часто не соответствуют игре.
-- **Движок не копируется**; отчёт пишет «Откройте в Ren'Py SDK X.Y.Z».
-- `--git`: `git init` и первый коммит «Imported from MyVN 1.2 by rpa2src 0.x» — удобная
-  точка отсчёта для диффов мода.
+- **`.rpa` files don't go into the project.** Archives are a build artifact. Packaging
+  settings (`build.archive`, `build.classify`) are in the decompiled `options.rpy`, and
+  "Build Distributions" in the SDK will build the game the way its author did.
+- **Original `.rpy` files from the game** are used instead of decompilation if their MD5
+  matches the `.rpyc` trailer (`--prefer-source auto`). An outdated `.rpy` goes to
+  `.rpa2src/stale-sources/`, and the decompiled version goes into the project. Ren'Py
+  doesn't load `.rpy` files from archives, so sources forgotten there often don't match
+  the game.
+- **The engine is not copied**; the report says "Open in Ren'Py SDK X.Y.Z".
+- `--git`: `git init` and an initial commit "Imported from MyVN 1.2 by rpa2src 0.x" — a
+  handy baseline for mod diffs.
 
-Фрагмент `manifest.json`:
+A `manifest.json` fragment:
 
 ```json
 {
@@ -488,148 +490,152 @@ MyVN-1.2-pc-src/
 }
 ```
 
-### 5.9 verify — проверка «туда и обратно»
+### 5.9 verify — round-trip check
 
-Единственный способ доказать, что декомпиляция точна:
+The only way to prove that decompilation is accurate:
 
-1. берём SDK той же версии: `--sdk PATH` или `--sdk-version X.Y.Z --download` (кеш в
-   `~/.cache/rpa2src/sdk/`);
-2. компилируем проект этим SDK во временной копии;
-3. загружаем оба AST (оригинальный и новый) тем же безопасным загрузчиком, нормализуем
-   (убираем `linenumber`, `filename`, `name` и служебные поля) и сравниваем структурно;
-4. по каждому файлу выдаём `identical`, `equivalent` или `differs` с путём до первого
-   расхождения, например `stmts[42].block[3].what`.
+1. take the SDK of the same version: `--sdk PATH` or `--sdk-version X.Y.Z --download`
+   (cached in `~/.cache/rpa2src/sdk/`);
+2. compile the project with that SDK in a temporary copy;
+3. load both ASTs (original and new) with the same safe loader, normalize them (drop
+   `linenumber`, `filename`, `name` and bookkeeping fields) and compare structurally;
+4. per file, report `identical`, `equivalent` or `differs` with the path to the first
+   difference, e.g. `stmts[42].block[3].what`.
 
-⚠ Компиляция в SDK исполняет `init`-код игры. `verify` предупреждает об этом и
-рекомендует запуск в песочнице или контейнере. На том же механизме построены
-регрессионные тесты ([§7](#7-тестирование)).
+⚠ Compiling with the SDK executes the game's `init` code. `verify` warns about this and
+recommends running it in a sandbox or container. Regression tests are built on the same
+mechanism ([§7](#7-testing)).
 
-### 5.10 inject — режим внедрения
+### 5.10 inject — injection mode
 
-**Когда нужен.** Игра расшифровывает свои файлы собственным кодом
-(`config.file_open_callback`, свой archive handler, подменённые `read_rpyc_data` или
-`loads`, модифицированный движок), и офлайн-стратегии не справились. Офлайн-конвейер в
-этом случае не гадает, а выдаёт диагностику с подсказкой `--inject`.
+**When it's needed.** The game decrypts its files with its own code
+(`config.file_open_callback`, its own archive handler, replaced `read_rpyc_data` or
+`loads`, a modified engine), and the offline strategies didn't cope. In that case the
+offline pipeline doesn't guess; it issues a diagnostic with a `--inject` hint.
 
-**Идея.** Положить в `game/` маленький читаемый `.rpy`. Ren'Py скомпилирует и выполнит
-его при запуске, как любой мод. К этому моменту игра уже настроила свои загрузчики,
-поэтому внедрённый код просто просит у неё файлы штатными функциями и получает их уже
-расшифрованными.
+**The idea.** Put a small, readable `.rpy` into `game/`. Ren'Py compiles and runs it on
+launch, like any mod. By that point the game has already set up its loaders, so the
+injected code simply asks it for the files through the standard functions and gets them
+already decrypted.
 
 ```
-rpa2src                                   игра (её процесс, её Python)
-───────                                   ────────────────────────────
-1. офлайн-анализ: что не прочиталось
-2. генерирует injector ─────────────────► game/zzz_rpa2src_inject.rpy
-3. запускает игру ──────────────────────► init-фаза: загрузчики и патчи игры
-                                          init <максимальный приоритет>: payload
-                                            ├ скрипты: read_rpyc_data → loads → dumps
-                                            ├ файлы:   renpy.loader.load(name) → поток
+rpa2src                                   the game (its process, its Python)
+───────                                   ──────────────────────────────────
+1. offline analysis: what couldn't be read
+2. generates the injector ──────────────► game/zzz_rpa2src_inject.rpy
+3. launches the game ───────────────────► init phase: the game's loaders and patches
+                                          init <highest priority>: payload
+                                            ├ scripts: read_rpyc_data → loads → dumps
+                                            ├ files:   renpy.loader.load(name) → stream
                                             ├ manifest.json, progress.ndjson
                                             └ DONE → renpy.quit()
-4. показывает прогресс, ждёт DONE ◄─────────┘
-5. удаляет injector и созданный игрой .rpyc
-6. DumpSource в VFS → обычный convert
+4. shows progress, waits for DONE ◄─────────┘
+5. removes the injector and the .rpyc the game created
+6. DumpSource in the VFS → a regular convert
 ```
 
-**Что делает payload** (сверено с `renpy/script.py` и `renpy/loader.py`, детали —
-[FORMATS.md §7](FORMATS.md#7-что-доступно-внутри-запущенной-игры)):
+**What the payload does** (checked against `renpy/script.py` and `renpy/loader.py`;
+details in [FORMATS.md §7](FORMATS.md#7-what-is-available-inside-a-running-game)):
 
-- **Скрипты.** Для каждой пары `(fn, dir)` из `renpy.game.script.script_files` (и
-  `module_files`) открывает скомпилированный файл так же, как движок: из архива — через
-  `renpy.loader.load`, с диска — напрямую. Слот читает `renpy.game.script.read_rpyc_data`,
-  распаковывает `renpy.script.loads`. Если игра подменила любую из этих функций,
-  вызываются её версии — в этом и смысл. Результат заново сериализуется обычным pickle
-  (protocol 2) и пишется стандартным RPC2-контейнером, который дальше обрабатывает
-  обычный офлайн-декомпилятор с тем же `SafeUnpickler`.
-- **Запасной путь — AST из памяти.** Если скомпилированных файлов нет (игра грузит
-  скрипты из собственного источника), снимается `renpy.game.script.namemap`. Полного
-  списка инструкций по файлам после загрузки нет — движок выбрасывает `all_stmts` ради
-  памяти, — поэтому порядок восстанавливается по `filename`/`linenumber`, а результат
-  помечается как best-effort (`INJ020`).
-- **Файлы.** Для логических путей из списка, который rpa2src вшивает в injector, payload
-  читает `renpy.loader.load(name)` — через всю цепочку `file_open_callbacks` игры — и
-  копирует потоком в дамп. По умолчанию (`--inject-what auto`) это только то, что офлайн
-  прочитать не смог или что выглядит зашифрованным (сигнатура не совпадает с
-  расширением). Незачем дублировать гигабайты, которые и так извлекаются.
-- **Отчётность.** `manifest.json` (версия Ren'Py из `renpy.version_only`, версия Python,
-  что снято, ошибки) и `progress.ndjson`, который CLI читает и показывает как прогресс.
+- **Scripts.** For each `(fn, dir)` pair in `renpy.game.script.script_files` (and
+  `module_files`) it opens the compiled file the same way the engine does: from an archive
+  via `renpy.loader.load`, from disk directly. The slot is read with
+  `renpy.game.script.read_rpyc_data` and unpickled with `renpy.script.loads`. If the game
+  has replaced any of these functions, the game's versions are called — that's the whole
+  point. The result is re-serialized with plain pickle (protocol 2) and written as a
+  standard RPC2 container, which the regular offline decompiler then processes with the
+  same `SafeUnpickler`.
+- **Fallback: AST from memory.** If there are no compiled files (the game loads scripts
+  from its own source), `renpy.game.script.namemap` is captured. There's no full
+  per-file statement list after loading — the engine discards `all_stmts` to save memory
+  — so the order is reconstructed from `filename`/`linenumber`, and the result is marked
+  best-effort (`INJ020`).
+- **Files.** For the logical paths from the list rpa2src embeds into the injector, the
+  payload reads `renpy.loader.load(name)` — through the game's whole `file_open_callbacks`
+  chain — and streams them into the dump. By default (`--inject-what auto`) that's only
+  what couldn't be read offline or looks encrypted (the signature doesn't match the
+  extension). No point duplicating gigabytes that extract fine anyway.
+- **Reporting.** `manifest.json` (Ren'Py version from `renpy.version_only`, Python
+  version, what was captured, errors) and `progress.ndjson`, which the CLI reads and shows
+  as progress.
 
-**Свойства.**
+**Properties.**
 
-- **Одноразовость.** Payload ничего не делает, если `DONE` уже есть. rpa2src удаляет
-  injector и созданный игрой `.rpyc` в `finally`, в том числе по Ctrl+C; всё, что он
-  добавил в папку игры, записано в журнал и удаляется по нему. `rpa2src inject --remove` —
-  ручная уборка.
-- **Минимум побочных эффектов.** Игра закрывается до сплэша и главного меню, поэтому
-  сейвы не создаются. Как при любом запуске, Ren'Py перезапишет `log.txt`, обновит
-  `cache/` и может обновить `persistent` — это сказано в предупреждении.
-- **Если игра упала.** Процесс завершился без `DONE` или истёк `--inject-timeout`
-  (по умолчанию 300 с) → `INJ010`, и rpa2src показывает содержимое `traceback.txt`,
-  который пишет Ren'Py.
-- **Совместимость.** Код payload — общее подмножество Python 2.7 и 3 (без f-строк и
-  аннотаций) и опирается только на API, существующие во всех поддерживаемых версиях
-  (6.18+); различия обходятся через `getattr` с запасными вариантами.
-- **Где работает.** PC (Windows, Linux) и macOS: rpa2src сам находит исполняемый файл
-  (`<Name>.exe`, `<Name>.sh`, `<Name>.app/Contents/MacOS/<Name>`) и запускает игру из её
-  корня. Android и web — нет: нужна пересборка APK или страницы, это вне рамок v1. Если
-  автоматический запуск невозможен, `inject --no-launch` ставит injector, а игру
-  пользователь запускает сам.
-- **Куда пишется дамп.** В `convert --inject` — в `<проект>/.rpa2src/dump/`, папка игры
-  не засоряется. Отдельная команда `inject` по умолчанию пишет в `<вход>-dump` рядом с
-  игрой; `convert` подхватывает такой дамп сам (или `--dump DIR`).
-- **Приоритет `DumpSource`.** `fill` (по умолчанию): дамп используется только для того,
-  что офлайн не получил или получил «мусор». `override`: данные из игры важнее всего. В
-  manifest у таких файлов `origin.source = "dump"`.
+- **One-shot.** The payload does nothing if `DONE` already exists. rpa2src removes the
+  injector and the `.rpyc` the game created in a `finally` block, including on Ctrl+C;
+  everything it added to the game folder is recorded in a journal and removed from it.
+  `rpa2src inject --remove` cleans up manually.
+- **Minimal side effects.** The game closes before the splash screen and the main menu,
+  so no saves are created. As with any launch, Ren'Py overwrites `log.txt`, updates
+  `cache/` and may update `persistent` — the warning says so.
+- **If the game crashes.** The process exits without `DONE`, or `--inject-timeout`
+  (300 s by default) expires → `INJ010`, and rpa2src shows the contents of the
+  `traceback.txt` Ren'Py writes.
+- **Compatibility.** The payload code is the common subset of Python 2.7 and 3 (no
+  f-strings or annotations) and relies only on APIs present in all supported versions
+  (6.18+); differences are handled with `getattr` and fallbacks.
+- **Where it works.** PC (Windows, Linux) and macOS: rpa2src finds the executable itself
+  (`<Name>.exe`, `<Name>.sh`, `<Name>.app/Contents/MacOS/<Name>`) and launches the game
+  from its root. Not Android or web: that would require rebuilding the APK or the page,
+  which is out of scope for v1. If automatic launch isn't possible, `inject --no-launch`
+  installs the injector and the user launches the game.
+- **Where the dump goes.** With `convert --inject` — into `<project>/.rpa2src/dump/`, so
+  the game folder isn't littered. The standalone `inject` command writes to
+  `<input>-dump` next to the game by default; `convert` picks such a dump up by itself
+  (or via `--dump DIR`).
+- **`DumpSource` priority.** `fill` (default): the dump is used only for what offline
+  didn't get or got as "garbage". `override`: data from the game wins over everything. In
+  the manifest such files have `origin.source = "dump"`.
 
-⚠ Это **запуск игры** со всеми правами пользователя — то же, что происходит при обычной
-игре. rpa2src предупреждает, показывает путь к injector (его можно прочитать), просит
-подтверждения (`--yes` для автоматизации) и отказывается работать, если папка игры
-недоступна для записи (подсказка: скопировать игру в другое место).
+⚠ This **runs the game** with the user's full privileges — the same as happens when
+playing it. rpa2src warns, shows the injector's path (it can be read), asks for
+confirmation (`--yes` for automation), and refuses to proceed if the game folder isn't
+writable (hint: copy the game elsewhere).
 
-### 5.11 Диагностики
+### 5.11 Diagnostics
 
-Единый формат: код, уровень, место, сообщение, подсказка. Коды сгруппированы по
-областям (как у линтеров), стабильны между версиями и описаны в `docs/diagnostics.md`.
+A single format: code, level, location, message, hint. Codes are grouped by area (like
+linters), stable across versions and documented in `docs/diagnostics.md`.
 
-| Префикс | Область | Пример |
+| Prefix | Area | Example |
 |---|---|---|
-| `IN` | вход и его разбор | `IN001` не найдена папка `game/` |
-| `VER` | версия и профиль | `VER002` версия определена с низкой уверенностью |
-| `ARC` | архивы | `ARC010` нестандартный заголовок `ALT-1.0` |
-| `VFS` | пути и конфликты | `VFS003` небезопасный путь в индексе переименован |
-| `RPYC` | контейнер `.rpyc` | `RPYC020` слот 1 не найден, использован слот 2 |
-| `DEC` | декомпиляция | `DEC031` неизвестный SL-displayable `my_bar` |
-| `PRJ` | сборка проекта | `PRJ005` коллизия регистра `BG.png` / `bg.png` |
-| `INJ` | режим внедрения | `INJ010` игра завершилась, не создав дамп |
-| `SEC` | безопасность | `SEC001` в pickle запрещённый глобал `os.system` |
+| `IN` | input and its parsing | `IN001` no `game/` folder found |
+| `VER` | version and profile | `VER002` version detected with low confidence |
+| `ARC` | archives | `ARC010` non-standard header `ALT-1.0` |
+| `VFS` | paths and conflicts | `VFS003` unsafe path in index renamed |
+| `RPYC` | `.rpyc` container | `RPYC020` slot 1 not found, slot 2 used |
+| `DEC` | decompilation | `DEC031` unknown SL displayable `my_bar` |
+| `PRJ` | project assembly | `PRJ005` case collision `BG.png` / `bg.png` |
+| `INJ` | injection mode | `INJ010` the game exited without producing a dump |
+| `SEC` | security | `SEC001` forbidden global `os.system` in pickle |
 
-`--strict` превращает предупреждения в ошибку (код выхода 3).
+`--strict` turns warnings into an error (exit code 3).
 
-### 5.12 Плагины
+### 5.12 Plugins
 
-Плагины подключаются через entry points группы `rpa2src.plugins` (ставятся как обычные
-пакеты) или явно через `--plugin path.py`. Плагин получает реестр и может добавить:
+Plugins are loaded through entry points in the `rpa2src.plugins` group (installed as
+regular packages) or explicitly with `--plugin path.py`. A plugin receives the registry
+and can add:
 
-| Точка расширения | Зачем |
+| Extension point | Purpose |
 |---|---|
-| `ArchiveStrategy` | новый или нестандартный формат архива |
-| `RpycExtractor`, `RpycDecryptor` | обфускация `.rpyc` |
-| `InputLayout` | новая форма дистрибутива |
-| `ProfilePatch` | новая версия Ren'Py или модифицированный движок |
-| `SLDisplayableSpec` | пользовательские элементы экранов |
-| `AssetDecoder` | расшифровка ассетов конкретной игры |
-| `PostProcessor` | шаги после сборки: форматтер, конвертация ассетов, свой отчёт |
+| `ArchiveStrategy` | a new or non-standard archive format |
+| `RpycExtractor`, `RpycDecryptor` | `.rpyc` obfuscation |
+| `InputLayout` | a new distribution form |
+| `ProfilePatch` | a new Ren'Py version or a modified engine |
+| `SLDisplayableSpec` | user-defined screen elements |
+| `AssetDecoder` | decrypting assets of a specific game |
+| `PostProcessor` | post-assembly steps: formatter, asset conversion, a custom report |
 
-Плагин — это исполняемый код. `--no-plugins` отключает все; список активных выводит
-`rpa2src plugins`, он же попадает в шапку отчёта.
+A plugin is executable code. `--no-plugins` disables all of them; the list of active ones
+is shown by `rpa2src plugins` and in the report header.
 
-### 5.13 Публичное API
+### 5.13 Public API
 
 ```python
 import rpa2src
 
-game = rpa2src.open_game("~/Games/MyVN-1.2-pc")   # Locate + Probe + Mount, ничего не пишет на диск
+game = rpa2src.open_game("~/Games/MyVN-1.2-pc")   # Locate + Probe + Mount, writes nothing to disk
 print(game.renpy.version, game.platform)
 
 for entry in game.vfs.walk("images/"):
@@ -647,95 +653,95 @@ result = rpa2src.convert(game, "MyVN-src",
 assert result.status in ("ok", "partial")
 ```
 
-Стабильность: semver для объектов верхнего уровня `rpa2src.*`; всё в подпакетах
-считается внутренним до 1.0.
+Stability: semver for top-level `rpa2src.*` objects; everything in subpackages is
+internal until 1.0.
 
-### 5.14 Безопасность — модель угроз
+### 5.14 Security — threat model
 
-| Угроза | Защита |
+| Threat | Mitigation |
 |---|---|
-| Выполнение кода через pickle в индексе `.rpa` или в `.rpyc` | `SafeUnpickler` с белым списком; `REDUCE` вызывает только фейковые классы |
-| Path traversal (`../../.bashrc` в индексе) | `SafePath`, проверка «внутри корня», без следования симлинкам |
-| Zip-бомба, гигантский индекс | лимиты на распакованный размер и число записей; смещения и длины проверяются относительно размера файла |
-| Зависание на патологическом файле | воркер-процесс с таймаутом |
-| Утечка данных игрока | `saves/`, `log.txt`, `traceback.txt`, `persistent` не копируются; `--reproducible` убирает абсолютные пути из manifest |
-| Исполнение кода игры | только в `verify` и режиме внедрения (явный флаг + подтверждение) и в явно установленных плагинах |
-| Режим внедрения изменяет папку игры | injector читаемый, одноразовый; всё добавленное записано в журнал и удаляется в `finally`; дамп в `convert --inject` пишется в проект, а не в игру |
-| Данные из дампа подделаны игрой | дамп проходит тот же `SafeUnpickler`, `SafePath` и лимиты, что и архивы |
+| Code execution via pickle in an `.rpa` index or an `.rpyc` | `SafeUnpickler` with an allowlist; `REDUCE` only calls fake classes |
+| Path traversal (`../../.bashrc` in an index) | `SafePath`, "inside the root" check, no symlink following |
+| Zip bomb, huge index | limits on decompressed size and entry count; offsets and lengths checked against the file size |
+| Hanging on a pathological file | worker process with a timeout |
+| Leaking player data | `saves/`, `log.txt`, `traceback.txt`, `persistent` are not copied; `--reproducible` removes absolute paths from the manifest |
+| Executing game code | only in `verify` and injection mode (explicit flag + confirmation) and in explicitly installed plugins |
+| Injection mode modifies the game folder | the injector is readable and one-shot; everything added is journaled and removed in `finally`; with `convert --inject` the dump goes into the project, not the game |
+| Dump data forged by the game | the dump goes through the same `SafeUnpickler`, `SafePath` and limits as archives |
 
-Все парсеры форматов фаззятся ([§7](#7-тестирование)).
+All format parsers are fuzzed ([§7](#7-testing)).
 
-### 5.15 Целевые показатели производительности
+### 5.15 Performance targets
 
-- Распаковка: не медленнее 80 % от `cp` на том же диске; память < 300 МБ при любом
-  размере архивов.
-- Декомпиляция: 1000 `.rpyc` быстрее 30 с на 8 ядрах.
-- `inspect` и `ls` на игре в 20 ГБ: < 2 с (читаются только заголовки и индексы).
-
----
-
-## 6. CLI коротко
-
-Полная спецификация — [CLI.md](CLI.md). Принципы:
-
-- команды-глаголы: `inspect`, `convert` (главная, решено), `extract`, `decompile`, `ls`,
-  `cat`, `ast`, `inject`, `verify`, `plugins`;
-- `rpa2src <путь>` без команды означает `convert` — так работает перетаскивание папки
-  игры на `rpa2src.exe`;
-- запуск игры никогда не происходит неявно: только `inject` или `convert --inject`;
-- stdout — только данные, stderr — прогресс и сообщения; `--json` даёт машиночитаемый
-  вывод;
-- безопасные умолчания: ничего не перезаписывается без `--if-exists`; вывод по умолчанию
-  рядом со входом (`<игра>-src`), никогда не внутри входной папки;
-- коды выхода различают успех, частичный успех и ошибку.
+- Extraction: at least 80 % of `cp` speed on the same disk; memory < 300 MB regardless of
+  archive size.
+- Decompilation: 1000 `.rpyc` files in under 30 s on 8 cores.
+- `inspect` and `ls` on a 20 GB game: < 2 s (only headers and indexes are read).
 
 ---
 
-## 7. Тестирование
+## 6. CLI in brief
 
-| Уровень | Что проверяем | Как |
+Full specification: [CLI.md](CLI.md). Principles:
+
+- verb commands: `inspect`, `convert` (the main one, decided), `extract`, `decompile`,
+  `ls`, `cat`, `ast`, `inject`, `verify`, `plugins`;
+- `rpa2src <path>` without a command means `convert` — this is how dragging a game folder
+  onto `rpa2src.exe` works;
+- the game is never launched implicitly: only by `inject` or `convert --inject`;
+- stdout is data only, stderr is progress and messages; `--json` gives machine-readable
+  output;
+- safe defaults: nothing is overwritten without `--if-exists`; output goes next to the
+  input by default (`<game>-src`), never inside the input folder;
+- exit codes distinguish success, partial success and failure.
+
+---
+
+## 7. Testing
+
+| Level | What | How |
 |---|---|---|
-| Unit | парсеры RPA/RPYC, `SafePath`, порядок overlay | синтетические файлы; в тестах есть свой writer для `.rpa` |
-| Golden | декомпилятор | корпус `.rpy` (тесты Ren'Py под MIT, The Question, туториал, наши кейсы) компилируется матрицей SDK (6.99, 7.3, 7.4, 7.5/7.6, 8.0…8.x) → `.rpyc` → декомпиляция → перекомпиляция тем же SDK → AST равны (механизм `verify`) |
-| Свойства и фаззинг | все парсеры | Hypothesis + atheris: на мусоре — только наши исключения, без зависаний и выхода за лимиты |
-| Безопасность | pickle с `os.system`, path traversal, бомбы | регрессионные кейсы |
-| Внедрение | payload на 7.x и 8.x | тестовые игры с собственным `file_open_callback`, своим archive handler и подменённым `loads`, собранные SDK; запуск без окна (`SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`); дамп → `convert` → результат совпадает с незащищённой копией; после прогона папка игры совпадает с исходной (кроме `log.txt`, `cache/`) |
-| E2E | `convert` на реальных бесплатных играх | приватный корпус (не в репозитории из-за авторских прав); в CI — только метаданные и хеши ожидаемых результатов |
-| Производительность | синтетический архив на 5 ГБ | nightly-бенчмарк, тревога при регрессии > 20 % |
+| Unit | RPA/RPYC parsers, `SafePath`, overlay order | synthetic files; the tests have their own `.rpa` writer |
+| Golden | the decompiler | a corpus of `.rpy` (Ren'Py's MIT-licensed tests, The Question, the tutorial, our own cases) compiled by an SDK matrix (6.99, 7.3, 7.4, 7.5/7.6, 8.0…8.x) → `.rpyc` → decompile → recompile with the same SDK → equal ASTs (the `verify` mechanism) |
+| Properties and fuzzing | all parsers | Hypothesis + atheris: on garbage — only our own exceptions, no hangs, no limits exceeded |
+| Security | pickle with `os.system`, path traversal, bombs | regression cases |
+| Injection | the payload on 7.x and 8.x | test games with their own `file_open_callback`, own archive handler and replaced `loads`, built with the SDK; run headless (`SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`); dump → `convert` → the result matches an unprotected copy; after the run the game folder matches the original (except `log.txt`, `cache/`) |
+| E2E | `convert` on real free games | a private corpus (not in the repository because of copyright); CI only holds metadata and hashes of expected results |
+| Performance | a 5 GB synthetic archive | nightly benchmark, alert on a regression > 20 % |
 
-SDK скачиваются с renpy.org и кешируются в CI; `.rpyc`-фикстуры генерируются отдельным
-job'ом, а не хранятся в git.
+SDKs are downloaded from renpy.org and cached in CI; `.rpyc` fixtures are generated by a
+separate job, not stored in git.
 
 ---
 
-## 8. Инфраструктура и дистрибуция
+## 8. Infrastructure and distribution
 
-- Сборка: `pyproject.toml` + hatchling, версия из git-тегов (`hatch-vcs`); окружение —
-  `uv`.
-- Качество: `ruff` (lint и format), `mypy --strict` для `formats`, `vfs`, `pipeline`;
+- Build: `pyproject.toml` + hatchling, version from git tags (`hatch-vcs`); environment
+  via `uv`.
+- Quality: `ruff` (lint and format), `mypy --strict` for `formats`, `vfs`, `pipeline`;
   `pytest`.
-- CI (GitHub Actions): Linux, Windows, macOS × Python 3.11–3.14; golden-матрица SDK;
-  nightly-фаззинг.
-- Релизы: PyPI (trusted publishing) → `uv tool install rpa2src` или
-  `pipx install rpa2src`; standalone-бинари PyInstaller для win-x64, macOS (arm64, x64),
-  linux-x64 в GitHub Releases — для тех, у кого нет Python.
-- Язык сообщений CLI: английский; русская локализация через gettext (по `LANG` или
-  `RPA2SRC_LANG`) после стабилизации текстов.
+- CI (GitHub Actions): Linux, Windows, macOS × Python 3.11–3.14; the SDK golden matrix;
+  nightly fuzzing.
+- Releases: PyPI (trusted publishing) → `uv tool install rpa2src` or
+  `pipx install rpa2src`; standalone PyInstaller binaries for win-x64, macOS (arm64, x64)
+  and linux-x64 in GitHub Releases — for people without Python.
+- CLI message language: English; other languages via gettext (by `LANG` or
+  `RPA2SRC_LANG`) once the messages stabilize.
 
 ---
 
-## 9. Структура репозитория
+## 9. Repository layout
 
 ```
 rpa2src/
 ├── pyproject.toml
 ├── src/rpa2src/
-│   ├── __init__.py            публичное API (реэкспорт)
+│   ├── __init__.py            public API (re-exports)
 │   ├── __main__.py            python -m rpa2src
-│   ├── api.py                 open_game / convert / extract / decompile / verify
-│   ├── diagnostics.py         коды, уровни, каталог сообщений
-│   ├── events.py              типы событий шины
-│   ├── plugins.py             реестр, загрузка entry points
+│   ├── api.py                 open_game / convert / extract / decompile / inject / verify
+│   ├── diagnostics.py         codes, levels, message catalog
+│   ├── events.py              event bus types
+│   ├── plugins.py             registry, entry point loading
 │   ├── cli/                   main.py, commands/*.py, render.py (TTY), jsonout.py, dragdrop.py
 │   ├── formats/               rpa.py, rpyc.py, safepickle.py, zlibsafe.py
 │   ├── vfs/                   entry.py, overlay.py, safepath.py, sources/{dir,rpa,zip,tar,dump}.py
@@ -746,7 +752,7 @@ rpa2src/
 │   ├── deobf/                 archive.py, rpyc.py
 │   ├── pipeline/              plan.py, jobs.py, runner.py, journal.py
 │   ├── project/               assemble.py, manifest.py, gitignore.py, report/{md,html}.py
-│   ├── inject/                payload.rpy (шаблон, py2/py3), generate.py, launch.py, journal.py
+│   ├── inject/                payload.rpy (template, py2/py3), generate.py, launch.py, journal.py
 │   └── verify/                sdk.py, compile.py, astdiff.py
 ├── tests/                     unit/, golden/, fuzz/, e2e/, conftest.py
 ├── docs/                      DESIGN.md, CLI.md, FORMATS.md, diagnostics.md
@@ -756,47 +762,47 @@ rpa2src/
 
 ---
 
-## 10. Дорожная карта
+## 10. Roadmap
 
-| Веха | Содержание | Готово, когда |
+| Milestone | Contents | Done when |
 |---|---|---|
-| **M0** Каркас | pyproject, CI, скелет CLI, шина событий, диагностики | `rpa2src --version`, CI зелёный на трёх ОС |
-| **M1** Архивы | RPA v1–v3, VFS + overlay, `SafePath`; `inspect`, `ls`, `cat`, `extract` | результат распаковки совпадает с `renpy.loader` на синтетике и на 5+ реальных играх |
-| **M2** Декомпилятор | контейнер, `SafeUnpickler`, профили 7 и 8, порт unrpyc (script, ATL, SL2, translate); `decompile`, `ast` | golden-тесты 7.4 и 8.x проходят round-trip |
-| **M3** convert | Scan, сборка проекта, `old-game`, manifest, отчёт, `--resume`, `--git` | проект открывается и запускается в SDK, сейвы оригинала загружаются |
-| **M4** verify | кеш SDK, AST-diff, golden-матрица в CI | `verify` на корпусе: 100 % `identical`/`equivalent` |
-| **M5** Охват | `--try-harder`, неофициальные RPA, APK/web/macOS, профиль 6.x + SL1, плагины | — |
-| **M6** Внедрение | payload, генератор, запуск и уборка, `DumpSource`; `inject`, `convert --inject` | на тестовых играх с собственным `file_open_callback` и подменённым `loads` (7.x и 8.x) `convert --inject` даёт тот же результат, что на незащищённой копии |
-| **M7** 1.0 | бинари, документация, заморозка API и кодов диагностик | — |
+| **M0** Skeleton | pyproject, CI, CLI skeleton, event bus, diagnostics | `rpa2src --version`, CI green on three OSes |
+| **M1** Archives | RPA v1–v3, VFS + overlay, `SafePath`; `inspect`, `ls`, `cat`, `extract` | extraction matches `renpy.loader` on synthetic data and on 5+ real games |
+| **M2** Decompiler | container, `SafeUnpickler`, profiles 7 and 8, unrpyc port (script, ATL, SL2, translate); `decompile`, `ast` | golden tests for 7.4 and 8.x pass round-trip |
+| **M3** convert | Scan, project assembly, `old-game`, manifest, report, `--resume`, `--git` | the project opens and runs in the SDK, the original's saves load |
+| **M4** verify | SDK cache, AST diff, golden matrix in CI | `verify` on the corpus: 100 % `identical`/`equivalent` |
+| **M5** Coverage | `--try-harder`, unofficial RPA, APK/web/macOS, 6.x profile + SL1, plugins | — |
+| **M6** Injection | payload, generator, launch and cleanup, `DumpSource`; `inject`, `convert --inject` | on test games with their own `file_open_callback` and replaced `loads` (7.x and 8.x), `convert --inject` gives the same result as on an unprotected copy |
+| **M7** 1.0 | binaries, documentation, API and diagnostic codes frozen | — |
 
-Прототип payload (запуск в 7.x и 8.x, точка запуска, уборка) стоит сделать сразу после
-M2: он проверяет ключевое допущение режима внедрения, а остальная работа над ним
-опирается на M1–M3.
+A payload prototype (running on 7.x and 8.x, launch point, cleanup) is worth doing right
+after M2: it tests the key assumption of injection mode, while the rest of the work on it
+builds on M1–M3.
 
 ---
 
-## 11. Открытые вопросы
+## 11. Open questions
 
-### Решено (2026-12-03)
+### Resolved (2026-12-03)
 
-| Вопрос | Решение |
+| Question | Decision |
 |---|---|
-| Поддержка Ren'Py < 6.18 | нет; понятная ошибка `VER010` ([§3.3](#33-версии-renpy)) |
-| Режим внедрения | делаем, в ядре, только снятие данных ([Р8](#р8-режим-внедрения--в-ядре-только-снятие-данных), [§5.10](#510-inject--режим-внедрения)) |
-| Имя главной команды | `convert` |
+| Support for Ren'Py < 6.18 | no; a clear `VER010` error ([§3.3](#33-renpy-versions)) |
+| Injection mode | yes, in core, data capture only ([D8](#d8-injection-mode-in-core-data-capture-only), [§5.10](#510-inject--injection-mode)) |
+| Main command name | `convert` |
 
-### Открыто
+### Open
 
-1. **Точка запуска payload.** Максимальный `init`-приоритет или колбэк после init
-   (`config.start_callbacks` и т.п.)? Нужно, чтобы payload гарантированно шёл после
-   всех настроек игры — в том числе тех, что делаются в необычно поздних `init`. Решается
-   прототипом на 7.x и 8.x.
-2. **`.rpyc`-вариант injector.** Нужен для игр, которые не грузят посторонние `.rpy`
-   (`script_filter` и т.п.). Собирать его самим (версионно-зависимый pickle) или ждать
-   реальных случаев?
-3. **Внедрение на Android** — пересборка и переподпись APK. Скорее нет, но стоит
-   оценить спрос.
-4. **Каталог хешей SDK.** Позволит точно определять версию и находить патчи движка
-   (изменённый `renpy/` → дифф в `engine-patches/`). Где хранить, как обновлять?
-5. **Конвертация ассетов** (webp → png и т.п.) в ядро не входит: проект должен совпадать
-   с оригиналом. Нужен ли официальный плагин?
+1. **Payload launch point.** The highest `init` priority, or a callback after init
+   (`config.start_callbacks` or similar)? The payload must be guaranteed to run after all
+   of the game's setup — including setup done in unusually late `init` blocks. To be
+   settled by a prototype on 7.x and 8.x.
+2. **An `.rpyc` variant of the injector.** Needed for games that don't load foreign `.rpy`
+   files (`script_filter` and the like). Build it ourselves (version-dependent pickle) or
+   wait for real cases?
+3. **Injection on Android** — rebuilding and re-signing the APK. Probably not, but worth
+   gauging demand.
+4. **SDK hash catalog.** Would allow exact version detection and finding engine patches
+   (a modified `renpy/` → a diff in `engine-patches/`). Where to store it, how to update it?
+5. **Asset conversion** (webp → png, etc.) is not part of core: the project must match the
+   original. Is an official plugin needed?

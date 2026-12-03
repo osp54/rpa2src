@@ -1,70 +1,68 @@
-# rpa2src — спецификация CLI
+# rpa2src — CLI specification
 
-> Статус: **черновик** · соответствует [DESIGN.md](DESIGN.md) v0.2
->
-> Сообщения самой программы — на английском (локализация позже), поэтому примеры вывода
-> ниже тоже на английском.
+> Status: **draft** · matches [DESIGN.md](DESIGN.md) v0.2
 
-## Синопсис
+## Synopsis
 
 ```
-rpa2src [глобальные опции] <команда> [аргументы]
-rpa2src <путь>                     # то же, что rpa2src convert <путь>
+rpa2src [global options] <command> [arguments]
+rpa2src <path>                     # same as: rpa2src convert <path>
 ```
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `inspect` | показывает, что внутри: платформа, версия Ren'Py, архивы, скрипты, защиты. Ничего не пишет |
-| `convert` | полный конвейер: игра → проект разработчика |
-| `extract` | распаковывает архивы без декомпиляции |
-| `decompile` | декомпилирует `.rpyc`/`.rpymc` в `.rpy`/`.rpym` |
-| `ls` | список файлов VFS игры или одного архива |
-| `cat` | выводит один файл из VFS в stdout |
-| `ast` | сырой AST `.rpyc` — для отладки и багрепортов |
-| `inject` | режим внедрения: запускает игру и снимает дамп того, что она сама расшифровала |
-| `verify` | проверяет проект «туда и обратно» против оригинальной игры |
+| `inspect` | shows what's inside: platform, Ren'Py version, archives, scripts, protections. Writes nothing |
+| `convert` | the full pipeline: game → developer project |
+| `extract` | unpacks archives without decompiling |
+| `decompile` | decompiles `.rpyc`/`.rpymc` into `.rpy`/`.rpym` |
+| `ls` | lists the files of the game VFS or of a single archive |
+| `cat` | writes one file from the VFS to stdout |
+| `ast` | raw AST of an `.rpyc` — for debugging and bug reports |
+| `inject` | injection mode: launches the game and captures a dump of what it decrypted itself |
+| `verify` | round-trip check of a project against the original game |
+| `plugins` | lists installed plugins |
 
-Игру запускают только `inject` и `convert --inject`, и всегда с подтверждением. Остальные
-команды её код не исполняют.
-| `plugins` | список установленных плагинов |
+Only `inject` and `convert --inject` launch the game, and always after confirmation. No
+other command executes game code.
 
-## Глобальные опции
+## Global options
 
-| Опция | По умолчанию | Описание |
+| Option | Default | Description |
 |---|---|---|
-| `-q, --quiet` | | только ошибки |
-| `-v, --verbose` | | подробнее; `-vv` — отладка |
-| `--json` | | машиночитаемый вывод в stdout ([§JSON](#потоки-вывода-и-json)) |
-| `--color {auto,always,never}` | `auto` | учитывает `NO_COLOR` |
-| `--no-progress` | авто, если stderr не TTY | |
-| `-j, --jobs N` | число ядер | параллелизм |
-| `--config FILE` | `$RPA2SRC_CONFIG` | TOML с умолчаниями ([§Конфиг](#конфиг)) |
-| `--log-file FILE` | | полный лог уровня debug |
-| `--no-plugins` | | не загружать плагины |
-| `--plugin FILE` | | загрузить плагин из файла (повторяемая; **исполняет код**) |
+| `-q, --quiet` | | errors only |
+| `-v, --verbose` | | more detail; `-vv` for debugging |
+| `--json` | | machine-readable output on stdout ([§JSON](#output-streams-and-json)) |
+| `--color {auto,always,never}` | `auto` | respects `NO_COLOR` |
+| `--no-progress` | auto when stderr is not a TTY | |
+| `-j, --jobs N` | number of cores | parallelism |
+| `--config FILE` | `$RPA2SRC_CONFIG` | TOML with defaults ([§Config](#config)) |
+| `--log-file FILE` | | full debug-level log |
+| `--no-plugins` | | don't load plugins |
+| `--plugin FILE` | | load a plugin from a file (repeatable; **executes code**) |
 | `-h, --help`, `--version` | | |
 
-## Что можно передать как `<input>`
+## What `<input>` can be
 
-Корень игры, `game/`, любую папку внутри игры, `Game.exe` / `Game.sh`, `Game.app`,
-`.apk` / `.aab`, `.zip` / `.tar.*` дистрибутива, папку web-сборки, одиночный `.rpa`,
-одиночный `.rpyc`. Архивы дистрибутива (zip, apk) монтируются без распаковки на диск.
+A game root, `game/`, any folder inside a game, `Game.exe` / `Game.sh`, `Game.app`,
+`.apk` / `.aab`, a distribution `.zip` / `.tar.*`, a web build folder, a single `.rpa`, a
+single `.rpyc`. Distribution archives (zip, apk) are mounted without unpacking them to
+disk.
 
-## Селекторы
+## Selectors
 
-Общие для `convert`, `extract`, `ls`. Работают по **логическим** путям — так, как их
-видит Ren'Py (`images/bg.png`, без `game/`).
+Shared by `convert`, `extract`, `ls`. They match **logical** paths — the way Ren'Py sees
+them (`images/bg.png`, without `game/`).
 
-| Опция | Описание |
+| Option | Description |
 |---|---|
-| `--include GLOB` | повторяемая: `images/**`, `**/*.ogg` |
-| `--exclude GLOB` | повторяемая; применяется после `--include` |
-| `--kind KIND` | повторяемая: `image`, `audio`, `video`, `font`, `script`, `translation`, `python`, `data`, `other` |
-| `--archive NAME` | только из указанных архивов: `images.rpa` или `images` |
+| `--include GLOB` | repeatable: `images/**`, `**/*.ogg` |
+| `--exclude GLOB` | repeatable; applied after `--include` |
+| `--kind KIND` | repeatable: `image`, `audio`, `video`, `font`, `script`, `translation`, `python`, `data`, `other` |
+| `--archive NAME` | only from the given archives: `images.rpa` or `images` |
 
 ---
 
-## Команды
+## Commands
 
 ### inspect
 
@@ -72,11 +70,11 @@ rpa2src <путь>                     # то же, что rpa2src convert <пу
 rpa2src inspect <input> [--json]
 ```
 
-Читает только заголовки и индексы плюс быстрый проход по AST скриптов (стадия Scan),
-поэтому быстрый даже на играх в десятки гигабайт. Если игра использует собственный
-загрузчик или шифрование, строка `Protection` называет место в коде и предлагает
-`--inject`. Для Ren'Py старше 6.18 показывает версию и сообщает, что она не
-поддерживается (`VER010`).
+Reads only headers and indexes plus a quick pass over the script ASTs (the Scan stage),
+so it is fast even on games of tens of gigabytes. If the game uses its own loader or
+encryption, the `Protection` line names the place in the code and suggests `--inject`.
+For Ren'Py older than 6.18 it shows the version and reports that it is not supported
+(`VER010`).
 
 ```
 $ rpa2src inspect ~/Games/MyVN-1.2-pc
@@ -121,35 +119,35 @@ MyVN 1.2                              ~/Games/MyVN-1.2-pc
 ### convert
 
 ```
-rpa2src convert <input> [-o DIR] [опции] [селекторы]
+rpa2src convert <input> [-o DIR] [options] [selectors]
 ```
 
-| Опция | По умолчанию | Описание |
+| Option | Default | Description |
 |---|---|---|
-| `-o, --output DIR` | `<input>-src` рядом со входом | каталог проекта; не может быть внутри входа |
-| `--if-exists {fail,resume,overwrite}` | `fail` | что делать, если каталог уже есть ([§Политика](#политика---if-exists)) |
-| `--resume` | | то же, что `--if-exists resume` |
-| `--scripts {decompile,keep-rpyc,skip}` | `decompile` | `keep-rpyc` — только перенести `.rpyc` |
-| `--assets {extract,skip}` | `extract` | `skip` — только скрипты (например, для перевода) |
-| `--prefer-source {auto,always,never}` | `auto` | брать оригинальный `.rpy` вместо декомпиляции; `auto` — если MD5 совпал с `.rpyc` |
-| `--names {auto,old-game,inplace,off}` | `auto` | куда положить оригинальные `.rpyc`, чтобы имена стейтментов и сейвы остались совместимы |
-| `--keep-shadowed` | | сохранить перекрытые копии в `.rpa2src/shadowed/` |
-| `--script-version {keep,drop}` | `keep` | `script_version.txt` включает режим совместимости движка |
-| `--renpy-version VER` | авто | переопределить версию и профиль |
-| `--try-harder` | | эвристики против обфускации (медленнее) |
-| `--inject` | | если офлайн что-то не прочиталось — снять дамп через запуск игры (как `inject`, дамп пишется в `.rpa2src/dump/`) |
-| `--inject-what`, `--inject-timeout`, `--no-launch`, `--yes` | | см. `inject` |
-| `--dump DIR` | `<input>-dump`, если есть | подключить готовый дамп |
-| `--no-dump` | | не подключать дамп, даже если он найден |
-| `--dump-priority {fill,override}` | `fill` | `fill` — дамп только для того, что офлайн не получил или получил «мусор»; `override` — данные из игры важнее всего |
-| `--init-offset {auto,on,off}` | `auto` | см. `decompile` |
-| `--sl-displayable NAME=SPEC` | | см. `decompile`; повторяемая |
-| `--line-layout {preserve,compact}` | `preserve` | см. `decompile` |
-| `--report {md,html,json,none}` | `md` | формат отчёта в `.rpa2src/` |
-| `--git` | | `git init` и первый коммит |
-| `--dry-run` | | показать план и выйти |
-| `--strict` | | предупреждения → код выхода 3 |
-| `--reproducible` | | без времени генерации и абсолютных путей в manifest |
+| `-o, --output DIR` | `<input>-src` next to the input | project directory; cannot be inside the input |
+| `--if-exists {fail,resume,overwrite}` | `fail` | what to do if the directory already exists ([§Policy](#--if-exists-policy)) |
+| `--resume` | | same as `--if-exists resume` |
+| `--scripts {decompile,keep-rpyc,skip}` | `decompile` | `keep-rpyc` — just carry the `.rpyc` over |
+| `--assets {extract,skip}` | `extract` | `skip` — scripts only (e.g. for translation) |
+| `--prefer-source {auto,always,never}` | `auto` | use an original `.rpy` instead of decompiling; `auto` — if its MD5 matches the `.rpyc` |
+| `--names {auto,old-game,inplace,off}` | `auto` | where to put the original `.rpyc` files so statement names and saves stay compatible |
+| `--keep-shadowed` | | keep shadowed copies in `.rpa2src/shadowed/` |
+| `--script-version {keep,drop}` | `keep` | `script_version.txt` turns on the engine's compatibility mode |
+| `--renpy-version VER` | auto | override the detected version and profile |
+| `--try-harder` | | anti-obfuscation heuristics (slower) |
+| `--inject` | | if something couldn't be read offline, capture a dump by launching the game (like `inject`; the dump goes to `.rpa2src/dump/`) |
+| `--inject-what`, `--inject-timeout`, `--no-launch`, `--yes` | | see `inject` |
+| `--dump DIR` | `<input>-dump`, if present | use an existing dump |
+| `--no-dump` | | don't use a dump even if one is found |
+| `--dump-priority {fill,override}` | `fill` | `fill` — use the dump only for what offline didn't get or got as "garbage"; `override` — data from the game wins over everything |
+| `--init-offset {auto,on,off}` | `auto` | see `decompile` |
+| `--sl-displayable NAME=SPEC` | | see `decompile`; repeatable |
+| `--line-layout {preserve,compact}` | `preserve` | see `decompile` |
+| `--report {md,html,json,none}` | `md` | report format in `.rpa2src/` |
+| `--git` | | `git init` and an initial commit |
+| `--dry-run` | | print the plan and exit |
+| `--strict` | | warnings → exit code 3 |
+| `--reproducible` | | no generation time and no absolute paths in the manifest |
 
 ```
 $ rpa2src convert ~/Games/MyVN-1.2-pc
@@ -171,20 +169,21 @@ Next:   open ~/Games/MyVN-1.2-pc-src in Ren'Py SDK 7.4.11
 Report: ~/Games/MyVN-1.2-pc-src/.rpa2src/report.md
 ```
 
-Пока команда работает, строки стадий показываются живыми прогресс-барами, по
-завершении заменяются итоговыми.
+While the command runs, the stage lines are live progress bars; when it finishes they are
+replaced by summary lines.
 
 ### extract
 
 ```
 rpa2src extract <input | archive.rpa ...> [-o DIR] [--layout {merged,per-archive}]
-                [--if-exists ...] [селекторы]
+                [--if-exists ...] [selectors]
 ```
 
-- `merged` (по умолчанию) — как видит игра: одна копия каждого файла по правилам overlay.
-- `per-archive` — каждый архив в свою папку `<имя архива>/…`, включая перекрытые копии.
-- Вывод по умолчанию — `<input>-extracted`. Извлекается всё, включая `.rpyc`; сузить
-  можно селекторами.
+- `merged` (default) — as the game sees it: one copy of each file under the overlay rules.
+- `per-archive` — each archive into its own folder `<archive name>/…`, including shadowed
+  copies.
+- Default output is `<input>-extracted`. Everything is extracted, `.rpyc` included; use
+  selectors to narrow it down.
 
 ### decompile
 
@@ -195,23 +194,23 @@ rpa2src decompile <file.rpyc | dir | input>... [-o DIR] [--if-exists ...]
                   [--line-layout {preserve,compact}] [--stdout]
 ```
 
-- Без `-o` `.rpy` пишется рядом с каждым `.rpyc` (как у unrpyc). Если передана игра
-  целиком, скрипты читаются прямо из архивов, и `-o` обязателен.
-- `--stdout` — для одного файла: вывести в stdout.
-- `--init-offset`: `auto` восстанавливает `init offset` эвристикой; `off` пишет явный
-  приоритет у каждого `init` (код эквивалентен, но шумнее).
-- `SPEC` для `--sl-displayable`: `NAME=DISPLAYABLE[-CHILDREN]`, где `CHILDREN` —
-  `0`, `1` или `many` (по умолчанию `many`); совместимо с форматом unrpyc. Обычно не
-  нужен: стадия Scan находит `renpy.register_sl_displayable` сама.
-- `--line-layout preserve` ставит стейтменты на исходные номера строк; `compact` — без
-  выравнивающих пустых строк.
-- `--translate LANG` подставляет в реплики перевод из `tl/LANG` — для чтения, не для
-  сборки проекта.
+- Without `-o`, each `.rpy` is written next to its `.rpyc` (like unrpyc). If a whole game
+  is given, scripts are read straight from the archives and `-o` is required.
+- `--stdout` — for a single file: write to stdout.
+- `--init-offset`: `auto` reconstructs `init offset` heuristically; `off` writes an
+  explicit priority on every `init` (equivalent code, just noisier).
+- `SPEC` for `--sl-displayable`: `NAME=DISPLAYABLE[-CHILDREN]`, where `CHILDREN` is `0`,
+  `1` or `many` (default `many`); compatible with unrpyc's format. Usually unnecessary:
+  the Scan stage finds `renpy.register_sl_displayable` calls by itself.
+- `--line-layout preserve` places statements on their original line numbers; `compact`
+  drops the padding blank lines.
+- `--translate LANG` substitutes dialogue with the translation from `tl/LANG` — for
+  reading, not for building a project.
 
 ### ls
 
 ```
-rpa2src ls <input | archive.rpa> [-l] [--tree] [--shadowed] [--sort {name,size,origin}] [селекторы]
+rpa2src ls <input | archive.rpa> [-l] [--tree] [--shadowed] [--sort {name,size,origin}] [selectors]
 ```
 
 ```
@@ -239,8 +238,8 @@ rpa2src cat MyVN-1.2-pc screens.rpyc --decompile | less
 rpa2src ast <file.rpyc> [--format {tree,json}] [--slot {1,2}] [--no-pyexpr] [--comparable]
 ```
 
-`--comparable` убирает номера строк и имена, чтобы выводы разных компиляций можно было
-сравнивать через `diff`.
+`--comparable` drops line numbers and names so that output from different compilations
+can be compared with `diff`.
 
 ### inject
 
@@ -250,23 +249,23 @@ rpa2src inject <input> [-o DIR] [--what {auto,scripts,all}] [--include GLOB]...
 rpa2src inject <input> --remove
 ```
 
-Ставит в `game/` читаемый injector, запускает игру, ждёт, пока она сама отдаст свои
-скрипты и файлы, закрывает её и убирает за собой. Результат — папка дампа, которую
-`convert` подхватит автоматически. Как это устроено — в
-[DESIGN.md §5.10](DESIGN.md#510-inject--режим-внедрения).
+Puts a readable injector into `game/`, launches the game, waits until it hands over its
+own scripts and files, closes it and cleans up. The result is a dump folder that
+`convert` picks up automatically. How it works:
+[DESIGN.md §5.10](DESIGN.md#510-inject--injection-mode).
 
-| Опция | По умолчанию | Описание |
+| Option | Default | Description |
 |---|---|---|
-| `-o, --output DIR` | `<input>-dump` рядом со входом | куда писать дамп |
-| `--what {auto,scripts,all}` | `auto` | `auto` — скрипты + файлы, которые офлайн не прочитались или выглядят зашифрованными; `scripts` — только скрипты; `all` — всё, что видит игра (может занять столько же места, сколько сама игра) |
-| `--include GLOB` | | добавить файлы в список снятия (повторяемая) |
-| `--timeout SEC` | `300` | сколько ждать дамп; потом игра закрывается, код выхода 5 |
-| `--no-launch` | | только поставить injector; игру запускает пользователь (Steam, Wine, нестандартный лаунчер), rpa2src ждёт и показывает прогресс |
-| `--yes` | | не спрашивать подтверждение запуска |
-| `--remove` | | убрать injector и всё, что rpa2src добавил в папку игры, по журналу (если прошлый запуск оборвался) |
+| `-o, --output DIR` | `<input>-dump` next to the input | where to write the dump |
+| `--what {auto,scripts,all}` | `auto` | `auto` — scripts + files that couldn't be read offline or look encrypted; `scripts` — scripts only; `all` — everything the game sees (may take as much space as the game itself) |
+| `--include GLOB` | | add files to the capture list (repeatable) |
+| `--timeout SEC` | `300` | how long to wait for the dump; then the game is closed, exit code 5 |
+| `--no-launch` | | only install the injector; the user launches the game (Steam, Wine, a custom launcher) while rpa2src waits and shows progress |
+| `--yes` | | don't ask for confirmation before launching |
+| `--remove` | | remove the injector and everything rpa2src added to the game folder, using the journal (if a previous run was cut off) |
 
-Работает для PC (Windows, Linux) и macOS. Android и web не поддерживаются. Если папка
-игры недоступна для записи — ошибка с подсказкой скопировать игру.
+Works on PC (Windows, Linux) and macOS. Android and web are not supported. If the game
+folder isn't writable, it fails with a hint to copy the game elsewhere.
 
 ```
 $ rpa2src inject ~/Games/ProtectedVN-pc
@@ -288,7 +287,7 @@ Dump ready: ~/Games/ProtectedVN-pc-dump
 Next: rpa2src convert ~/Games/ProtectedVN-pc    (the dump is picked up automatically)
 ```
 
-То же одной командой: `rpa2src convert ~/Games/ProtectedVN-pc --inject`.
+The same in one command: `rpa2src convert ~/Games/ProtectedVN-pc --inject`.
 
 ### verify
 
@@ -298,9 +297,9 @@ rpa2src verify <project> [--against <input>]
                [--keep-temp] [--yes] [--json]
 ```
 
-- `--against` по умолчанию берётся из manifest проекта.
-- Перед запуском показывается предупреждение: компиляция в SDK исполняет `init`-код игры.
-  `--yes` подтверждает без вопроса (для CI).
+- `--against` defaults to the input recorded in the project manifest.
+- Before running, a warning is shown: compiling with the SDK executes the game's `init`
+  code. `--yes` confirms without asking (for CI).
 
 ```
 $ rpa2src verify ~/Games/MyVN-1.2-pc-src --sdk-version 7.4.11 --download
@@ -317,30 +316,30 @@ Verdict: 57/58 match.
 rpa2src plugins [--json]
 ```
 
-Показывает плагины, их точки расширения и откуда они загружены (entry point или
+Shows plugins, their extension points and where they were loaded from (entry point or
 `--plugin`).
 
 ---
 
-## Коды выхода
+## Exit codes
 
-| Код | Значение |
+| Code | Meaning |
 |---|---|
-| `0` | успех (могут быть предупреждения) |
-| `1` | ошибка: вход не распознан, нет прав, фатальный сбой |
-| `2` | неверные аргументы |
-| `3` | частичный успех: проект собран, но есть `fallback`/`failed`; или предупреждения при `--strict` |
-| `4` | `verify`: найдены расхождения |
-| `5` | `inject`: игра не создала дамп (упала или истёк таймаут); показан `traceback.txt` игры |
-| `130` | прервано (Ctrl+C); manifest сохранён, можно продолжить с `--resume` |
+| `0` | success (warnings possible) |
+| `1` | error: input not recognized, no permission, fatal failure |
+| `2` | invalid arguments |
+| `3` | partial success: the project was assembled but has `fallback`/`failed` items; or warnings under `--strict` |
+| `4` | `verify`: differences found |
+| `5` | `inject`: the game produced no dump (crashed or timed out); the game's `traceback.txt` is shown |
+| `130` | interrupted (Ctrl+C); the manifest is saved, continue with `--resume` |
 
-## Потоки вывода и JSON
+## Output streams and JSON
 
-- stdout — данные, stderr — сообщения для человека и прогресс.
-- `inspect`, `ls`, `plugins`, `verify` с `--json` выводят **один JSON-документ** с полем
-  `"schema"`.
-- `convert`, `extract`, `decompile`, `inject` с `--json` выводят **NDJSON-события**, по
-  одному на строку:
+- stdout carries data, stderr carries human-facing messages and progress.
+- `inspect`, `ls`, `plugins`, `verify` with `--json` print **a single JSON document** with
+  a `"schema"` field.
+- `convert`, `extract`, `decompile`, `inject` with `--json` print **NDJSON events**, one
+  per line:
 
 ```
 {"v":1,"type":"stage","stage":"inject","state":"start","pid":41233}
@@ -351,21 +350,21 @@ rpa2src plugins [--json]
 {"v":1,"type":"summary","status":"partial","exit_code":3,"written":4811,"fallback":1,"failed":0,"skipped":14,"output":"/home/u/Games/MyVN-1.2-pc-src"}
 ```
 
-Набор типов событий стабилен в пределах `"v"`; новые поля могут добавляться без смены
-версии. На этом потоке можно строить GUI-обёртки.
+The set of event types is stable within a `"v"`; new fields may be added without bumping
+it. GUI wrappers can be built on top of this stream.
 
-## Политика `--if-exists`
+## `--if-exists` policy
 
-| Значение | Поведение |
+| Value | Behaviour |
 |---|---|
-| `fail` (по умолчанию) | если каталог существует и не пуст — ошибка с подсказкой |
-| `resume` | только если внутри manifest от того же входа и той же мажорной версии rpa2src; доделывает недостающее |
-| `overwrite` | удаляет **только файлы из прошлого manifest** и собирает заново; чужие файлы не трогает, а если они мешают — ошибка |
+| `fail` (default) | if the directory exists and is not empty — error with a hint |
+| `resume` | only if it contains a manifest from the same input and the same major rpa2src version; finishes what's missing |
+| `overwrite` | deletes **only the files listed in the previous manifest** and rebuilds; leaves other files alone, and errors if they get in the way |
 
-## Конфиг
+## Config
 
-TOML. Секции — команды, `[global]` — общие опции; ключи — длинные имена опций с `_`
-вместо `-`.
+TOML. Sections are commands, `[global]` holds shared options; keys are long option names
+with `_` instead of `-`.
 
 ```toml
 [global]
@@ -381,55 +380,56 @@ init_offset = "auto"
 sl_displayable = ["my_bar=my_bar-0", "hud=hud-many"]
 ```
 
-Приоритет: аргументы CLI > переменные окружения > конфиг > умолчания. Конфиг не может
-исполнять код и подключать плагины.
+Precedence: CLI arguments > environment variables > config > defaults. The config cannot
+execute code or load plugins.
 
-## Переменные окружения
+## Environment variables
 
-| Переменная | Значение |
+| Variable | Meaning |
 |---|---|
-| `RPA2SRC_CONFIG` | путь к конфигу |
-| `RPA2SRC_JOBS` | то же, что `--jobs` |
-| `RPA2SRC_CACHE_DIR` | кеш SDK для `verify` (по умолчанию — платформенный cache dir) |
-| `RPA2SRC_LANG` | язык сообщений |
-| `NO_COLOR` | отключить цвет |
+| `RPA2SRC_CONFIG` | path to the config |
+| `RPA2SRC_JOBS` | same as `--jobs` |
+| `RPA2SRC_CACHE_DIR` | SDK cache for `verify` (default: the platform cache dir) |
+| `RPA2SRC_LANG` | message language |
+| `NO_COLOR` | disable color |
 
-## Перетаскивание на `rpa2src.exe` (Windows)
+## Drag and drop onto `rpa2src.exe` (Windows)
 
-- `rpa2src.exe <путь>` = `convert <путь>` с умолчаниями.
-- Если у процесса своя консоль (запущен не из терминала), в конце выводится
-  «Press Enter to close»: и при успехе, и при ошибке окно не закрывается молча.
-- Если `<путь>-src` уже есть и это наш проект от того же входа, программа спрашивает
-  `[R]esume / [O]verwrite / [C]ancel`. В неинтерактивном режиме — ошибка с подсказкой.
+- `rpa2src.exe <path>` = `convert <path>` with defaults.
+- If the process owns its console (not started from a terminal), it ends with
+  "Press Enter to close", on both success and failure, so the window never vanishes
+  silently.
+- If `<path>-src` already exists and is our project from the same input, the program asks
+  `[R]esume / [O]verwrite / [C]ancel`. In non-interactive mode it errors with a hint.
 
-## Рецепты
+## Recipes
 
 ```sh
-# Посмотреть, что внутри, ничего не распаковывая
+# See what's inside without unpacking anything
 rpa2src inspect ~/Games/MyVN-1.2-pc
 
-# Полный проект с git — основа для мода
+# Full project with git — a base for a mod
 rpa2src convert ~/Games/MyVN-1.2-pc -o ~/dev/myvn --git
 
-# Только скрипты, без гигабайтов ассетов (например, для перевода)
+# Scripts only, without gigabytes of assets (e.g. for translation)
 rpa2src convert ~/Games/MyVN-1.2-pc --assets skip
 
-# Только музыка
+# Music only
 rpa2src extract ~/Games/MyVN-1.2-pc --kind audio -o music
 
-# В каком архиве лежит файл и не перекрыт ли он
+# Which archive holds a file, and is it shadowed
 rpa2src ls ~/Games/MyVN-1.2-pc -l --include 'gui/textbox*'
 
-# Посмотреть один экран
+# Look at a single screen
 rpa2src cat ~/Games/MyVN-1.2-pc screens.rpyc --decompile | less
 
-# Проверить точность декомпиляции
+# Check decompilation accuracy
 rpa2src verify ~/dev/myvn --sdk-version 7.4.11 --download
 
-# Игра со своим шифрованием: снять дамп запуском игры и собрать проект
+# A game with its own encryption: capture a dump by running the game, then build the project
 rpa2src convert ~/Games/ProtectedVN-pc --inject
 
-# То же, но игру запускаю сам (например, через Steam)
+# The same, but I launch the game myself (e.g. through Steam); rpa2src waits for the dump
 rpa2src inject ~/Games/ProtectedVN-pc --no-launch
 rpa2src convert ~/Games/ProtectedVN-pc
 ```
