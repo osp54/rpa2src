@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rpa2src"
+version = "0.1.0.dev0"
+description = "Turn a shipped Ren'Py game into a developer project: unpack .rpa, decompile .rpyc, lay out assets."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.11"
+dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Games/Entertainment",
+    "Environment :: Console",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "hypothesis>=6"]
+
+[project.scripts]
+rpa2src = "rpa2src.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rpa2src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+packages = ["rpa2src"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["rpa2src.formats.*", "rpa2src.vfs.*", "rpa2src.pipeline.*", "rpa2src.probe.*"]
+strict = true
+
+[[tool.mypy.overrides]]
+# Ported from unrpyc; typed loosely on purpose (DESIGN §4 D2).
+module = ["rpa2src.decompile", "rpa2src.decompile.*", "rpa2src.formats.safepickle"]
+ignore_errors = true
