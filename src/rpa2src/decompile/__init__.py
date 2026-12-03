@@ -1,0 +1,228 @@
+"""``.rpyc`` → ``.rpy`` decompiler (docs/DESIGN.md §5.5).
+
+Ported from unrpyc (MIT); see ``UPSTREAM.md`` for the upstream commit and file mapping.
+
+All functions are pure: no printing, no global state, no subprocesses. They are safe to call
+from worker processes; the caller parallelizes.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+from io import StringIO
+from typing import Any, Literal
+
+from rpa2src.diagnostics import Diagnostic, Level, info, warning
+from rpa2src.errors import FormatError, LimitExceeded, UnsafePickleError
+from rpa2src.formats.rpyc import read_container
+from rpa2src.formats.safepickle import SafeLoadResult, safe_loads
+
+from . import astdump, deobf
+from . import scan as _scan
+from .errors import DecompileError
+from .script import Decompiler
+from .translate import Translator, collect_translations
+from .util import Options
+
+__all__ = [
+    "DecompileError",
+    "DecompileOptions",
+    "DecompileResult",
+    "LoadedScript",
+    "ScanInfo",
+    "decompile",
+    "decompile_rpyc",
+    "dump_ast",
+    "load_rpyc",
+    "scan",
+]
+
+
+@dataclass
+class DecompileOptions:
+    #: "on" = unrpyc's default init-offset heuristic, "auto" = same as "on" for now
+    init_offset: Literal["auto", "on", "off"] = "auto"
+    #: displayable name -> (statement name, children "0" / "1" / "many")
+    sl_custom_names: dict[str, tuple[str, str]] = field(default_factory=dict)
+    line_layout: Literal["preserve", "compact"] = "preserve"
+    #: rewrite dialogue using ``translate <language>`` blocks found in the script
+    translate: str | None = None
+    #: try deobfuscation strategies when the container or pickle is not standard
+    try_harder: bool = False
+    #: replace forbidden pickle globals by inert stubs and emit placeholders for unknown
+    #: nodes / guess unknown screen displayables instead of failing
+    permissive: bool = False
+
+
+@dataclass
+class LoadedScript:
+    meta: dict  # the `data` dict from the pickle (version, key, ...)
+    stmts: list  # fake AST nodes
+    slot: int  # slot used (1 preferred, 2 fallback)
+    diagnostics: list[Diagnostic]
+
+
+@dataclass
+class DecompileResult:
+    text: str  # .rpy source
+    source_filename: str | None  # raw node.filename of the first statement, as stored
+    diagnostics: list[Diagnostic]
+
+
+@dataclass
+class ScanInfo:
+    source_filename: str | None
+    sl_displayables: dict[str, tuple[str, str]]
+    config_settings: dict[str, str]
+    uses_custom_loader: list[str]
+
+
+def _load_diagnostics(loaded: SafeLoadResult) -> list[Diagnostic]:
+    diags: list[Diagnostic] = []
+    if loaded.python2:
+        diags.append(info("RPYC022", "Python 2 pickle (Ren'Py 7 or older)"))
+    if loaded.latin1_fallback:
+        diags.append(warning("RPYC023", "byte strings that are not UTF-8 were decoded as latin-1"))
+    for name in dict.fromkeys(loaded.stubbed):
+        diags.append(info("RPYC024", f"game class {name} loaded as an inert stub"))
+    for name in dict.fromkeys(loaded.forbidden):
+        diags.append(warning(
+            "SEC010", f"forbidden global {name} replaced by an inert stub (permissive mode)"))
+    return diags
+
+
+def _validate(value: Any) -> tuple[dict, list]:
+    if not (isinstance(value, tuple) and len(value) == 2
+            and isinstance(value[0], dict) and isinstance(value[1], list)):
+        raise FormatError("rpyc pickle is not a (data, statements) pair", code="RPYC032")
+    return value[0], value[1]
+
+
+def load_rpyc(data: bytes, options: DecompileOptions | None = None) -> LoadedScript:
+    """Parse the container, pick slot 1 (fallback 2) and safely unpickle the AST."""
+    options = options or DecompileOptions()
+    diags: list[Diagnostic] = []
+    slot = 1
+    try:
+        container = read_container(data)
+        slot, pickled = container.first_pickle(prefer=(1, 2))
+        if container.legacy:
+            diags.append(info("RPYC021", "legacy RPYC v1 container (no slot table)"))
+        if slot != 1:
+            diags.append(warning("RPYC020", f"slot 1 missing, used slot {slot}",
+                                 hint="slot 2 holds the AST after static transforms"))
+        loaded = safe_loads(pickled, permissive=options.permissive)
+        meta, stmts = _validate(loaded.value)
+    except (UnsafePickleError, LimitExceeded):
+        raise
+    except FormatError as e:
+        if not options.try_harder:
+            raise
+        try:
+            result = deobf.read_ast(data, permissive=options.permissive)
+        except FormatError as e2:
+            raise FormatError(f"{e}; --try-harder: {e2}", code=e2.code) from e
+        diags = [info("RPYC041", "file is obfuscated; loaded with --try-harder strategies: "
+                      + "; ".join(n for n in result.notes if "success" in n or "round" in n))]
+        slot = 1
+        loaded = result.loaded
+        meta, stmts = _validate(loaded.value)
+    diags.extend(_load_diagnostics(loaded))
+    return LoadedScript(meta=meta, stmts=stmts, slot=slot, diagnostics=diags)
+
+
+def _normalize_sl_names(names: dict[str, tuple[str, Any]]) -> dict[str, tuple[str, Any]]:
+    out: dict[str, tuple[str, Any]] = {}
+    exact: dict[str, tuple[str, Any]] = {}
+    for key, (statement, children) in names.items():
+        if children in (0, "0"):
+            nchildren: Any = 0
+        elif children in (1, "1"):
+            nchildren = 1
+        else:
+            nchildren = "many"
+        value = (statement, nchildren)
+        exact[key] = value
+        if key.startswith("store."):
+            out.setdefault(key[6:], value)
+        if "." in key:
+            out.setdefault(key.rsplit(".", 1)[-1], value)
+    out.update(exact)
+    return out
+
+
+def _options(options: DecompileOptions, path: str | None) -> Options:
+    return Options(
+        init_offset=options.init_offset != "off",
+        sl_custom_names=_normalize_sl_names(options.sl_custom_names),
+        compact=options.line_layout == "compact",
+        permissive=options.permissive,
+        path=path,
+    )
+
+
+def decompile(script: LoadedScript, options: DecompileOptions | None = None) -> DecompileResult:
+    """Turn a loaded script back into ``.rpy`` source. ``script`` is not modified."""
+    options = options or DecompileOptions()
+    source_filename = _scan.first_filename(script.stmts)
+    opts = _options(options, source_filename)
+    stmts = script.stmts
+    if options.translate:
+        collected = collect_translations(stmts, options.translate)
+        if not collected.dialogue and not collected.strings:
+            opts.diag("DEC041", Level.WARNING,
+                      f"no translations for language {options.translate!r} in this file")
+        translator = Translator(None)
+        translator.merge(collected)
+        opts.translator = translator
+        stmts = copy.deepcopy(stmts)
+
+    out = StringIO()
+    decompiler = Decompiler(out, opts)
+    try:
+        decompiler.dump(stmts)
+    except DecompileError:
+        raise
+    except RecursionError as e:
+        raise DecompileError("statement nesting too deep", code="DEC002") from e
+    except Exception as e:
+        node = ""
+        if decompiler.block_stack:
+            try:
+                current = decompiler.block[decompiler.index]
+                node = f" in {type(current).__module__}.{type(current).__name__}"
+            except Exception:
+                node = ""
+        raise DecompileError(
+            f"decompilation failed{node} near output line {decompiler.linenumber}: "
+            f"{type(e).__name__}: {e}", code="DEC001") from e
+    text = out.getvalue()
+    if not text.endswith("\n"):
+        text += "\n"
+    return DecompileResult(text=text, source_filename=source_filename,
+                           diagnostics=list(opts.diagnostics))
+
+
+def decompile_rpyc(data: bytes, options: DecompileOptions | None = None) -> DecompileResult:
+    """:func:`load_rpyc` followed by :func:`decompile`; diagnostics of both are merged."""
+    script = load_rpyc(data, options)
+    result = decompile(script, options)
+    result.diagnostics[:0] = script.diagnostics
+    return result
+
+
+def scan(script: LoadedScript) -> ScanInfo:
+    """Cheap pass over the AST for the Scan stage (no decompilation)."""
+    collected = _scan.collect(script.stmts)
+    return ScanInfo(
+        source_filename=_scan.first_filename(script.stmts),
+        sl_displayables=collected.sl_displayables,
+        config_settings=collected.config_settings,
+        uses_custom_loader=collected.uses_custom_loader,
+    )
+
+
+def dump_ast(script: LoadedScript, *, comparable: bool = False, no_pyexpr: bool = False) -> str:
+    """Human-readable dump of the AST; ``comparable`` removes false differences."""
+    return astdump.pformat(script.stmts, comparable=comparable, no_pyexpr=no_pyexpr)
