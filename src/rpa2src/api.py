@@ -30,12 +30,13 @@ class Game:
         return self.layout.platform
 
 
-def open_game(path: str | Path, *, force_archives: bool = False) -> Game:
+def open_game(path: str | Path, *, force_archives: bool = False,
+              try_harder: bool = False) -> Game:
     """Locate + Probe + Mount. Reads headers and indexes only; writes nothing."""
     layout = locate(Path(path))
     if layout.kind == "archives":
         version = RenpyVersion(None, None, "none")
-        return Game(layout, version, mount_archives(list(layout.files)))
+        return Game(layout, version, mount_archives(list(layout.files), try_harder))
     if layout.kind == "rpyc":
         raise InputError(
             f"{layout.files[0].name} is a single compiled script", code="IN002",
@@ -50,5 +51,6 @@ def open_game(path: str | Path, *, force_archives: bool = False) -> Game:
         recursive_archives=True,
         force_archives=force_archives,
         label_root=layout.root,
+        try_harder=try_harder,
     )
     return Game(layout, version, vfs)

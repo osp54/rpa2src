@@ -76,7 +76,7 @@ def progress_sink(c: Console) -> ev.EventSink:
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
     c = ctx.console
-    game = api.open_game(args.input)
+    game = api.open_game(args.input, try_harder=True)
     if game.layout.game_dir is None:
         raise InputError("inject needs a game folder", code="IN003")
     if args.remove:

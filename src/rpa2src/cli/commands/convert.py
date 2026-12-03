@@ -63,7 +63,7 @@ def _override_version(game: api.Game, text: str) -> None:
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
     c = ctx.console
-    game = api.open_game(args.input)
+    game = api.open_game(args.input, try_harder=args.try_harder)
     if args.renpy_version:
         _override_version(game, args.renpy_version)
     out = args.output or game.root.with_name(game.root.name + "-src")

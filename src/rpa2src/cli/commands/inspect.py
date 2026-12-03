@@ -14,6 +14,8 @@ HELP = "show what's inside a game: platform, Ren'Py version, archives, scripts"
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("input", help="game folder, game/, .exe/.sh, .app, or .rpa")
+    p.add_argument("--try-harder", action="store_true",
+                   help="also read archives with unknown headers (heuristic, validated)")
 
 
 def collect(game: api.Game) -> dict[str, Any]:
@@ -59,7 +61,7 @@ def collect(game: api.Game) -> dict[str, Any]:
 
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
-    game = api.open_game(args.input)
+    game = api.open_game(args.input, try_harder=args.try_harder)
     info = collect(game)
     c = ctx.console
     if c.json_mode:

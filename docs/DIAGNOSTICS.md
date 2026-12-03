@@ -68,7 +68,9 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | ARC002 | error | malformed RPA header, or the index offset is outside the file |
 | ARC003 | error | the archive index is not a valid pickle of the expected shape |
 | ARC004 | error | an index entry points outside the archive |
-| ARC010 | error | a `.rpa` with an unknown header: probably a custom format; try `--inject` |
+| ARC010 | error | a `.rpa` with an unknown header that could not be read: probably a custom format; try `--try-harder` or `--inject` |
+| ARC011 | info | an unofficial `RPA-*` variant was read; the message says where the index and the key were found |
+| ARC012 | info | `--try-harder`: an archive with an unknown header was read heuristically (validated) |
 | ARC020 | warning | a member name is not UTF-8 and was decoded as latin-1 |
 | ARC030 | error | a member could not be extracted |
 | ARC040 | warning/info | the game installs a custom loader; files it decrypts at runtime may be unreadable offline (info when a dump is used) |

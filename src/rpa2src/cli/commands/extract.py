@@ -17,6 +17,8 @@ HELP = "unpack archives without decompiling"
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("input", help="game folder or .rpa archive")
+    p.add_argument("--try-harder", action="store_true",
+                   help="also read archives with unknown headers (heuristic, validated)")
     p.add_argument("-o", "--output", type=Path, help="default: <input>-extracted")
     p.add_argument("--layout", choices=["merged", "per-archive"], default="merged")
     p.add_argument("--if-exists", choices=["fail", "resume", "overwrite"], default="fail")
@@ -26,7 +28,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
     c = ctx.console
-    game = api.open_game(args.input)
+    game = api.open_game(args.input, try_harder=args.try_harder)
     out = args.output or game.root.with_name(
         (game.root.name if game.layout.kind == "game" else game.title) + "-extracted")
     input_root = game.root if game.layout.kind == "game" else game.layout.files[0]

@@ -50,6 +50,8 @@ class RpaIndex:
     entries: dict[str, tuple[Segment, ...]] = field(default_factory=dict)
     # names that could not be decoded as UTF-8 and fell back to latin-1
     lossy_names: list[str] = field(default_factory=list)
+    # how a non-standard archive was read (deobf.archive), for the diagnostics
+    note: str | None = None
 
     def size_of(self, name: str) -> int:
         return sum(s.size for s in self.entries[name])
@@ -119,7 +121,7 @@ def _as_int(value: Any) -> int:
     return value
 
 
-def _parse_index(
+def parse_index(
     raw_index: Any, version: str, key: int, archive_size: int | None
 ) -> RpaIndex:
     if not isinstance(raw_index, Mapping):
@@ -158,7 +160,7 @@ def _parse_index(
     return index
 
 
-def _load_index_pickle(compressed: bytes) -> Any:
+def load_index_pickle(compressed: bytes) -> Any:
     data = zlibsafe.decompress(compressed, MAX_INDEX_BYTES)
     try:
         return _DataOnlyUnpickler(io.BytesIO(data), encoding="bytes").load()
@@ -185,13 +187,13 @@ def read_index(f: BinaryIO, size: int) -> RpaIndex:
     if not 0 < offset < size:
         raise FormatError(f"{version} index offset is outside the file", code="ARC002")
     f.seek(offset)
-    raw = _load_index_pickle(f.read(size - offset))
-    return _parse_index(raw, version, key, offset)
+    raw = load_index_pickle(f.read(size - offset))
+    return parse_index(raw, version, key, offset)
 
 
 def read_rpi(data: bytes, archive_size: int | None = None) -> RpaIndex:
     """Read an RPA-1.0 index (.rpi file content)."""
-    return _parse_index(_load_index_pickle(data), RPA1, 0, archive_size)
+    return parse_index(load_index_pickle(data), RPA1, 0, archive_size)
 
 
 def write_archive(

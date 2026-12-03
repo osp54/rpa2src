@@ -96,11 +96,12 @@ def _from_game(against: Path, manifest: dict[str, Any]) -> Originals:
     from rpa2src.vfs.overlay import mount
     from rpa2src.vfs.reader import open_entry
 
-    game = open_game(against)
+    game = open_game(against, try_harder=True)
     force = str(manifest.get("scan", {}).get("config", {}).get("config.force_archives", ""))
     vfs = game.vfs
     if force.strip() == "True" and game.layout.game_dir is not None:
-        vfs = mount(game.layout.game_dir, force_archives=True, label_root=game.root)
+        vfs = mount(game.layout.game_dir, force_archives=True, label_root=game.root,
+                    try_harder=game.vfs.try_harder)
 
     def get(rec: dict[str, Any]) -> bytes | None:
         logical = rec.get("logical") or rec.get("origin", {}).get("name")

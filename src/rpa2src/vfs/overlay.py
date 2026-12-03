@@ -31,6 +31,7 @@ class Shadow:
 @dataclass
 class GameVFS:
     game_dir: Path | None
+    try_harder: bool = False
     archives: list[RpaSource] = field(default_factory=list)
     broken_archives: list[tuple[Path, FormatError]] = field(default_factory=list)
     diagnostics: list[dg.Diagnostic] = field(default_factory=list)
@@ -116,7 +117,7 @@ def _mount_archives(vfs: GameVFS, paths: Iterable[tuple[Path, str]]) -> None:
                 if not f.read(8).startswith(b"RPA-"):
                     continue
         try:
-            src = RpaSource(path, label)
+            src = RpaSource(path, label, vfs.try_harder)
         except FormatError as e:
             vfs.broken_archives.append((path, e))
             vfs.diagnostics.append(
@@ -127,6 +128,12 @@ def _mount_archives(vfs: GameVFS, paths: Iterable[tuple[Path, str]]) -> None:
             vfs.broken_archives.append((path, FormatError(str(e))))
             vfs.diagnostics.append(dg.error("ARC000", f"cannot read archive: {e}", path=label))
             continue
+        if src.index.note:
+            standard = src.index.version.startswith("RPA-")
+            vfs.diagnostics.append(dg.info(
+                "ARC011" if standard else "ARC012",
+                f"non-standard archive {src.index.version!r} read: {src.index.note}",
+                path=label))
         for name in src.index.lossy_names:
             vfs.diagnostics.append(
                 dg.warning("ARC020", f"non-UTF-8 name decoded as latin-1: {name!r}", path=label)
@@ -140,10 +147,11 @@ def mount(
     recursive_archives: bool = True,
     force_archives: bool = False,
     label_root: Path | None = None,
+    try_harder: bool = False,
 ) -> GameVFS:
     """Mount a game directory: loose files + all archives, resolved like the engine."""
     label_root = label_root or game_dir.parent
-    vfs = GameVFS(game_dir)
+    vfs = GameVFS(game_dir, try_harder)
 
     def label(p: Path) -> str:
         try:
@@ -165,9 +173,9 @@ def mount(
     return vfs
 
 
-def mount_archives(paths: list[Path]) -> GameVFS:
+def mount_archives(paths: list[Path], try_harder: bool = False) -> GameVFS:
     """Mount standalone archives, in the engine's lookup order."""
-    vfs = GameVFS(None)
+    vfs = GameVFS(None, try_harder)
     ordered = sorted(paths, key=lambda p: (p.stem, p.suffix.lower(), str(p)), reverse=True)
     _mount_archives(vfs, ((p, p.name) for p in ordered))
     vfs._add(e for src in vfs.archives for e in src.entries())

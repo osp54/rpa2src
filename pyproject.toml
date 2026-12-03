@@ -49,7 +49,7 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = [
     "rpa2src.formats.*", "rpa2src.vfs.*", "rpa2src.pipeline.*", "rpa2src.probe.*",
-    "rpa2src.verify.*",
+    "rpa2src.verify.*", "rpa2src.deobf.*", "rpa2src.inject.*",
 ]
 strict = true
 
