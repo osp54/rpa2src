@@ -20,11 +20,23 @@ Supports games built with Ren'Py 6.18 and newer.
 > and unknown archive headers; screen language 1; plugins for game-specific formats
 > (`--plugin`). Not yet: the 8.5+ test language.
 >
-> ```
-> pip install -e .
-> rpa2src convert path/to/MyVN-1.0-pc        # → MyVN-1.0-pc-src/
-> rpa2src verify MyVN-1.0-pc-src --download  # recompile with the same SDK, compare ASTs
-> ```
+
+## Install
+
+```sh
+pipx install rpa2src        # or: uv tool install rpa2src / pip install rpa2src
+```
+
+No Python? Standalone binaries for Windows, macOS (Apple silicon and Intel) and Linux are
+attached to each [GitHub release](https://github.com/osp54/rpa2src/releases). On Windows
+you can drop a game folder onto `rpa2src.exe`.
+
+```sh
+rpa2src convert path/to/MyVN-1.0-pc        # → MyVN-1.0-pc-src/
+rpa2src verify MyVN-1.0-pc-src --download  # recompile with the same SDK, compare ASTs
+```
+
+From a checkout: `pip install -e ".[dev]"`, then `pytest`.
 
 ## Documents
 
@@ -36,6 +48,7 @@ Supports games built with Ren'Py 6.18 and newer.
   rules, checked against the engine source.
 - [docs/API.md](docs/API.md) — the Python API, with a runnable example
 - [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) — every diagnostic code and what it means
+- [docs/RELEASING.md](docs/RELEASING.md) — how a release is made
 
 ## Key decisions
 
