@@ -28,6 +28,10 @@ they were compiled from.
 - `options.rpy`: `init offset`, `define config.*`, `config.file_open_callback` (custom
   loader hook seen by `scan`), `init 2:` with nested `define`, `python early`.
 - `testcases.rpy` (7.4.11, 8.3.7 only): the pre-8.5 test language.
+- `sl1.rpy` (6.18.3, 6.99.14.3 only): screen language 1 (`screen 1`): nested containers,
+  `has`, `use` with and without arguments, `default`, `$` and `python:`, `if/elif/else`,
+  `for`, `grid`, `side`, `viewport`, `key`, `imagemap` with `hotspot`, `tag`/`modal`/`zorder`.
+  (7.4.11 fails to compile it: an engine bug with SL1 under `unicode_literals`.)
 - `eight.rpy` (8.x only): f-strings with `=`, walrus, annotations, `define +=`, `define x[k]`,
   `camera:`, `show layer ... at transform:`, SL `at transform:` block.
 - `tl/french/*.rpy`: generated with `renpy.sh <project> translate french`, with two strings

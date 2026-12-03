@@ -260,3 +260,28 @@ def test_init_offset_only_for_engines_that_have_it() -> None:
     assert "init 1:" in old or "init 1 " in old
     forced = decompile_rpyc(data, DecompileOptions(init_offset="on", renpy_version=(6, 18, 3)))
     assert "init offset" in forced.text
+
+
+@pytest.mark.parametrize("version", ["6.18.3", "6.99.14.3"])
+def test_screen_language_1(version: str):
+    src = decompile_rpyc((DATA / version / "sl1.rpyc").read_bytes()).text
+    lines = {line.strip() for line in src.splitlines()}
+    for line in (
+        'screen 1 sl1_hello(who="world"):',
+        'text "Hello, [who]!" size 30',
+        "screen 1 sl1_settings tag menu:",
+        "modal True",
+        "default page = 1",
+        "$ total = 3",
+        "has vbox",
+        "for p in pages:",
+        "textbutton labels[p]:",
+        'action SetScreenVariable("page", p + 1)',
+        "elif page == 2:",
+        "grid 2 2:",
+        'viewport id "vp":',
+        'use sl1_hello(who="you")',
+        "use sl1_hello",
+        "hotspot (110, 10, 100, 100):",
+    ):
+        assert line in lines, line

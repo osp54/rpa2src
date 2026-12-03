@@ -17,8 +17,8 @@ Supports games built with Ren'Py 6.18 and newer.
 > `decompile`, `ast`, `convert`, `verify` and injection mode (`inject`, `convert --inject`)
 > for Ren'Py 6.18–8.6 games: PC and Mac folders, APK/AAB, web builds, zip and tar
 > distributions; official and modified RPA archives; `--try-harder` for obfuscated scripts
-> and unknown archive headers; plugins for game-specific formats (`--plugin`). Not yet:
-> screen language 1, the 8.5+ test language.
+> and unknown archive headers; screen language 1; plugins for game-specific formats
+> (`--plugin`). Not yet: the 8.5+ test language.
 >
 > ```
 > pip install -e .
