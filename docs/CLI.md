@@ -44,9 +44,11 @@ other command executes game code.
 ## What `<input>` can be
 
 A game root, `game/`, any folder inside a game, `Game.exe` / `Game.sh`, `Game.app`,
-`.apk` / `.aab`, a distribution `.zip` / `.tar.*`, a web build folder, a single `.rpa`, a
-single `.rpyc`. Distribution archives (zip, apk) are mounted without unpacking them to
-disk.
+`.apk` / `.aab`, a distribution `.zip` / `.tar.*`, a web build folder (or its
+`game.zip`), a single `.rpa`, a single `.rpyc`. From packed distributions only the game's
+part is unpacked, into a temporary folder that is removed at exit (`TMPDIR` chooses where);
+outputs are named after the file you gave (`MyVN-1.0.apk` → `MyVN-1.0-src`). For Android
+games that use Play Asset Delivery, pass the asset-pack split APK that holds the game.
 
 ## Selectors
 
@@ -268,8 +270,9 @@ own scripts and files, closes it and cleans up. The result is a dump folder that
 | `--yes` | | don't ask for confirmation before launching |
 | `--remove` | | remove a leftover injector (`zzz_rpa2src_inject.rpy` and the `.rpyc` the game compiled from it), e.g. after a power cut |
 
-Works on PC (Windows, Linux) and macOS. Android and web are not supported. If the game
-folder isn't writable, it fails with a hint to copy the game elsewhere.
+Works on unpacked PC (Windows, Linux) and macOS games; not on APKs, web builds or
+archives (`INJ004`). If the game folder isn't writable, it fails with a hint to copy the
+game elsewhere.
 
 The launch is kept away from the player's data: `HOME`/`APPDATA` point to a temporary
 folder inside the dump (so no persistent data or saves are touched), Steam is disabled, and

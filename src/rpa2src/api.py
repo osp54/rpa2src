@@ -22,6 +22,17 @@ class Game:
         return self.layout.root
 
     @property
+    def input_path(self) -> Path:
+        """What the user pointed at (``root`` may be a temporary unpacked copy)."""
+        return self.layout.input_path
+
+    def close(self) -> None:
+        """Remove the temporary unpacked copy of a zip/apk/web input, if any."""
+        from rpa2src.probe.stage import release
+
+        release(self.layout.keep)
+
+    @property
     def title(self) -> str:
         return self.layout.title
 
