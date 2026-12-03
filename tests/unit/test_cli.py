@@ -96,6 +96,8 @@ def test_convert_cli(game_root: Path, tmp_path: Path, capsys: pytest.CaptureFixt
     events = [json.loads(line) for line in stdout.splitlines()]
     summary = events[-1]
     assert summary["type"] == "summary" and summary["status"] == "ok"
+    diags = {e["code"] for e in events if e["type"] == "diag"}
+    assert "VFS003" not in diags  # nothing renamed in this game
     assert (out / "game" / "script.rpyc").exists()
 
     # existing output without --if-exists → usage-level error, nothing touched

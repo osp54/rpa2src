@@ -84,6 +84,8 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     partial = res.status == "partial" or (args.strict and bool(warnings))
     code = 3 if partial else 0
     if c.json_mode:
+        for d in res.diagnostics:
+            sink(ev.diag(d))
         sink(ev.summary(
             status=res.status, exit_code=code,
             written=res.count("written"), fallback=res.count("fallback"),

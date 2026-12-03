@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 _WIN_RESERVED = {
     "con", "prn", "aux", "nul",
@@ -37,18 +38,32 @@ def sanitize(logical: str) -> tuple[str, bool]:
     return safe, safe != logical
 
 
+def _is_link(p: Path) -> bool:
+    if p.is_symlink():
+        return True
+    is_junction = getattr(os.path, "isjunction", None)  # Python 3.12+
+    return bool(is_junction and is_junction(p))
+
+
 def resolve_inside(root: Path, relative: str) -> Path:
     """Join ``relative`` onto ``root`` and verify the result stays inside ``root``.
 
-    Intermediate symlinks are not followed: any existing symlink component is an error.
+    The check is lexical (no ``..``, no absolute or drive-qualified parts, no ``:`` or
+    backslashes) plus a refusal of any existing symlink or junction component. It does
+    not call ``resolve()`` on the target: on Windows that races with other threads
+    creating the same parent directories.
     """
     root = root.resolve()
-    target = root.joinpath(*PurePosixPath(relative).parts)
-    cur = root
-    for part in PurePosixPath(relative).parts:
-        cur = cur / part
-        if cur.is_symlink():
-            raise ValueError(f"refusing to write through symlink {cur}")
-    if not target.resolve().is_relative_to(root):
+    rel = PurePosixPath(relative)
+    parts = rel.parts
+    if not parts or rel.is_absolute():
         raise ValueError(f"path escapes output root: {relative}")
-    return target
+    for part in parts:
+        if part in ("..", ".") or "\\" in part or ":" in part or PureWindowsPath(part).drive:
+            raise ValueError(f"path escapes output root: {relative}")
+    cur = root
+    for part in parts:
+        cur = cur / part
+        if _is_link(cur):
+            raise ValueError(f"refusing to write through symlink {cur}")
+    return cur
