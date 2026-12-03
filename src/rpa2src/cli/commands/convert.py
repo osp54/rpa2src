@@ -66,7 +66,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     game = api.open_game(args.input, try_harder=args.try_harder)
     if args.renpy_version:
         _override_version(game, args.renpy_version)
-    out = args.output or game.root.with_name(game.root.name + "-src")
+    out = args.output or game.layout.sibling("-src")
     opts = ConvertOptions(
         output=out, if_exists=args.if_exists, jobs=ctx.jobs, scripts=args.scripts,
         assets=args.assets, prefer_source=args.prefer_source, names=args.names,

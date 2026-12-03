@@ -86,7 +86,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         if not removed:
             c.message("no injector found")
         return 0
-    dump = args.output or game.root.with_name(game.root.name + "-dump")
+    dump = args.output or game.layout.sibling("-dump")
     rv = game.renpy
     c.message(f"{c.bold('rpa2src')} · {game.title} · Ren'Py {rv.text} · {game.platform}")
     confirm(c, game, dump, args.yes)
@@ -110,5 +110,5 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         c.message("  " + d.format())
     c.message()
     c.message(f"Dump ready: {dump}")
-    c.message(f"Next: rpa2src convert {game.root}    (the dump is picked up automatically)")
+    c.message(f"Next: rpa2src convert {game.input_path}    (the dump is picked up automatically)")
     return 0

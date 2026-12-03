@@ -26,7 +26,9 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | IN001 | error | the input is not a Ren'Py game, archive or compiled script |
 | IN002 | error | `convert`/`extract` got a single `.rpyc`; use `decompile` |
 | IN003 | error | `convert` needs a game folder, not standalone archives or scripts |
-| IN010 | error | zip/apk inputs are not supported yet; unpack first |
+| IN010 | error | the zip/apk/tar cannot be read |
+| IN011 | error | not enough temporary space to unpack the game from a zip/apk/tar (`TMPDIR` chooses where) |
+| IN012 | error | the zip is password-protected |
 | IN020 | error | the output directory is inside the input |
 | IN021 | error | the output path exists and is not a directory |
 | IN022 | error | the output directory exists and is not empty (see `--if-exists`) |
@@ -138,6 +140,7 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | INJ001 | error | the game folder is not writable; copy the game and run on the copy |
 | INJ002 | error | no way to launch this game on this system was found; use `--no-launch` |
 | INJ003 | error | the game's Linux binary is not executable (unpacked without permissions) |
+| INJ004 | error | injection needs an unpacked PC or Mac game, not an APK, web build or archive |
 | INJ010 | error | the game exited without producing a dump; its `traceback.txt` or output follows (exit code 5) |
 | INJ011 | error | no dump within `--timeout`; the game was closed (exit code 5) |
 | INJ012 | error | the injector failed inside the game; its traceback follows (exit code 5) |

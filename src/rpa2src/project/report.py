@@ -26,7 +26,7 @@ def render_markdown(game: Game, result: ConvertResult, names: str) -> str:
     lines = [
         f"# {game.title} — rpa2src report",
         "",
-        f"- Input: `{game.root}` ({game.platform})",
+        f"- Input: `{game.input_path}` ({game.platform})",
         f"- Ren'Py: **{rv.text}** (python {rv.python or '?'}, confidence {rv.confidence})",
     ]
     lines += [f"  - {e.source}: `{e.value}`" for e in rv.evidence]

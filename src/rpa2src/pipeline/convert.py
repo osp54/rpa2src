@@ -288,8 +288,8 @@ def _resolve_dump(game: Game, opts: ConvertOptions, result: ConvertResult,
                              hint="make one with `rpa2src inject`")
         return opts.dump
     if opts.auto_dump:
-        candidate = game.root.parent / f"{game.root.name}-dump"
-        if is_dump(candidate) and dump_input(candidate) == str(game.root.resolve()):
+        candidate = game.layout.sibling("-dump")
+        if is_dump(candidate) and dump_input(candidate) == str(game.input_path.resolve()):
             result.diagnostics.append(dg.info(
                 "INJ030", f"using the dump {candidate}", hint="--no-dump ignores it"))
             return candidate
@@ -311,7 +311,7 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     out = opts.output
     result = ConvertResult(out)
     if not opts.dry_run:
-        prepare_output(out, opts.if_exists, input_root=game.root, schema=SCHEMA)
+        prepare_output(out, opts.if_exists, input_root=game.input_path, schema=SCHEMA)
     result.diagnostics += game.vfs.diagnostics
     dump_dir = _resolve_dump(game, opts, result, sink)
     vfs = game.vfs
@@ -610,7 +610,7 @@ def _assemble(game: Game, opts: ConvertOptions, result: ConvertResult, names: Na
         "schema": SCHEMA,
         "tool": {"name": "rpa2src", "version": __version__},
         "input": {
-            "path": str(game.root.resolve()),
+            "path": str(game.input_path.resolve()),
             "title": game.title,
             "platform": game.platform,
             "renpy": game.renpy.to_json(),
@@ -627,7 +627,7 @@ def _assemble(game: Game, opts: ConvertOptions, result: ConvertResult, names: Na
     if not opts.reproducible:
         manifest["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     else:
-        manifest["input"]["path"] = game.root.name
+        manifest["input"]["path"] = game.input_path.name
     write_manifest(out, manifest)
     if opts.report == "md":
         from rpa2src.project.report import render_markdown

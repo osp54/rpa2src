@@ -292,8 +292,19 @@ Each stage publishes events (`StageStarted`, `Progress`, `ItemDone`, `Diagnostic
 ### 5.3 probe — identifying the game
 
 **Locate**: path → `GameRoot`. Understands `.exe`/`.sh` (takes the folder), `.app`,
-`.apk`/`.aab`/`.zip`/`.tar.*` (mounted as an archive, not unpacked to disk), `game/` or
-any folder inside a game (walks up to the root), single `.rpa` and `.rpyc` files.
+`.apk`/`.aab`/`.zip`/`.tar.*` and web build folders, `game/` or any folder inside a game
+(walks up to the root), single `.rpa` and `.rpyc` files.
+
+Packed distributions are **staged** (`probe/stage.py`): only the game's part — `game/`
+(from `assets/x-game/` with the `x-` prefixes stripped, or `assets/game/` in split APKs),
+the engine's version files and the `lib/` folder names — is unpacked into a private
+temporary folder laid out like a PC game, after a free-space check and through the same
+path checks as any output; links are not created. A web build's progressive-download
+media (`<web>/game/…`, real files next to `game.zip`, which holds placeholders) are merged
+in. Everything downstream sees a normal folder; manifests and output names use the path
+the user gave (`MyVN.apk` → `MyVN-src`). The copy is removed at exit. Mounting zip
+members directly would save the temporary space but would need RPA reading through zip
+streams (deflated members aren't seekable); that is left for later.
 
 **Version** — we collect evidence, each piece with its own weight:
 
@@ -331,9 +342,9 @@ class Source(Protocol):
     def open(self, entry: Entry) -> BinaryIO: ...  # a stream; RPA segments and prefix are joined on the fly
 ```
 
-Sources: `DirSource`, `RpaSource` (v1–v3 and variants), `ZipSource` (APK with `x-`
-prefixes, web `game.zip`, zip distribution), `TarSource`, `DumpSource` (output of
-injection mode, [§5.10](#510-inject--injection-mode)).
+Sources: `DirSource`, `RpaSource` (v1–v3 and variants), `DumpSource` (output of
+injection mode, [§5.10](#510-inject--injection-mode)). Packed distributions reach the VFS
+as staged folders (§5.3).
 
 `OverlayVFS` reproduces `renpy.loader`:
 

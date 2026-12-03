@@ -233,6 +233,10 @@ def _read_events(path: Path, offset: int) -> tuple[list[dict[str, Any]], int]:
 def inject(game: Game, opts: InjectOptions, sink: ev.EventSink = ev.null_sink) -> InjectResult:
     if game.layout.kind != "game" or game.layout.game_dir is None:
         raise InputError("inject needs a game folder", code="IN003")
+    if game.layout.source is not None:
+        raise InputError(f"injection runs the game, which is not possible from "
+                         f"{game.input_path.name} ({game.platform})", code="INJ004",
+                         hint="inject works on unpacked PC and Mac games")
     dump = opts.output
     prepare_output(dump, opts.if_exists, input_root=game.root, schema=SCHEMA)
     if dump.exists():
@@ -328,7 +332,7 @@ def _finish(game: Game, dump: Path, result: InjectResult, reports: dict[str, str
     write_manifest(dump, {
         "schema": SCHEMA,
         "tool": {"name": "rpa2src", "version": __version__},
-        "input": {"path": str(game.root.resolve()), "title": game.title},
+        "input": {"path": str(game.input_path.resolve()), "title": game.title},
         "payload": {"renpy": result.renpy, "python": result.python,
                     "scripts": result.scripts, "files": result.files,
                     "errors": len(result.errors), "seconds": payload.get("seconds")},

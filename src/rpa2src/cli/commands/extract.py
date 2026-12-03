@@ -29,9 +29,12 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
 def run(args: argparse.Namespace, ctx: Context) -> int:
     c = ctx.console
     game = api.open_game(args.input, try_harder=args.try_harder)
-    out = args.output or game.root.with_name(
-        (game.root.name if game.layout.kind == "game" else game.title) + "-extracted")
-    input_root = game.root if game.layout.kind == "game" else game.layout.files[0]
+    if game.layout.kind == "game":
+        out = args.output or game.layout.sibling("-extracted")
+        input_root = game.input_path
+    else:
+        out = args.output or game.root.with_name(f"{game.title}-extracted")
+        input_root = game.layout.files[0]
     c.message(f"{c.bold('rpa2src')} extract · {game.title} → {out}")
     t0 = time.monotonic()
     res = extract(

@@ -46,7 +46,7 @@ def collect(game: api.Game) -> dict[str, Any]:
     protections = [d.to_json() for d in vfs.diagnostics if d.code.startswith("ARC0")]
     return {
         "schema": "rpa2src.inspect/1",
-        "root": str(game.root),
+        "root": str(game.input_path),
         "title": game.title,
         "platform": game.platform,
         "renpy": game.renpy.to_json(),
@@ -69,7 +69,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         return 0
     rv = game.renpy
     w = c.data
-    w(f"{c.bold(game.title):<40} {game.root}")
+    w(f"{c.bold(game.title):<40} {game.input_path}")
     w(f"  Platform      {game.platform}")
     ver = rv.text if rv.version else "unknown"
     py = f" · python {rv.python}" if rv.python else ""
