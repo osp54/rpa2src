@@ -9,12 +9,12 @@ from collections.abc import Sequence
 from types import ModuleType
 
 from rpa2src import __version__
-from rpa2src.cli.commands import cat, extract, inspect, ls
+from rpa2src.cli.commands import ast, cat, convert, decompile, extract, inspect, ls
 from rpa2src.cli.context import Context
 from rpa2src.cli.render import Console
 from rpa2src.errors import Rpa2SrcError
 
-COMMANDS: list[ModuleType] = [inspect, extract, ls, cat]
+COMMANDS: list[ModuleType] = [inspect, convert, extract, decompile, ls, cat, ast]
 DEFAULT_COMMAND = "convert"
 
 EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_PARTIAL, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
@@ -78,11 +78,7 @@ def _route_default(argv: list[str]) -> tuple[list[str], str | None]:
 def main(argv: Sequence[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    args_list, command = _route_default(args_list)
-    if command == DEFAULT_COMMAND and command not in {m.NAME for m in COMMANDS}:
-        Console().error("`convert` is not implemented yet (milestone M3)",
-                        hint="use `rpa2src extract` to unpack archives for now")
-        return EXIT_USAGE
+    args_list, _ = _route_default(args_list)
     args = parser.parse_args(args_list)
     console = Console(
         quiet=getattr(args, "quiet", False),
