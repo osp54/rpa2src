@@ -40,7 +40,10 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     )
     code = 0 if res.failed == 0 else 3
     if c.json_mode:
-        c.event_sink("Extract")(ev.summary(
+        sink = c.event_sink("Extract")
+        for d in res.diagnostics:
+            sink(ev.diag(d))
+        sink(ev.summary(
             status=res.status, exit_code=code, written=res.written, failed=res.failed,
             skipped=res.skipped, bytes=res.bytes, output=str(out)))
         return code

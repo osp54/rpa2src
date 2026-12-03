@@ -1,0 +1,3 @@
+# Test fixtures are compared byte for byte (MD5 of .rpy sources, decompiler output):
+# never let git rewrite their line endings.
+tests/data/** -text

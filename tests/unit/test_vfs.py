@@ -68,3 +68,10 @@ def test_resolve_inside_symlink(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         resolve_inside(tmp_path / "out", "link/file")
     assert resolve_inside(tmp_path / "out", "a/b") == (tmp_path / "out" / "a" / "b").resolve()
+
+
+@pytest.mark.parametrize("bad", ["", "../x", "a/../../x", "/etc/passwd", "C:/x", "a/b:ads",
+                                 "a\\..\\x"])
+def test_resolve_inside_rejects(tmp_path: Path, bad: str) -> None:
+    with pytest.raises(ValueError):
+        resolve_inside(tmp_path, bad)
