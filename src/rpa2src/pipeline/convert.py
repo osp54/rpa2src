@@ -359,7 +359,7 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
             diags += out_o.diagnostics
         src_name = (out_o.source_filename if out_o else None) or (
             scan_o.source_filename if scan_o else None)
-        record: dict[str, Any] = {"origin": _origin(e)}
+        record: dict[str, Any] = {"logical": e.logical, "origin": _origin(e)}
         original = plan.sources.get(e.key)
         original_bytes = _read(original) if original is not None else None
         use_original = False

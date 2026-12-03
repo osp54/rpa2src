@@ -293,22 +293,43 @@ The same in one command: `rpa2src convert ~/Games/ProtectedVN-pc --inject`.
 
 ```
 rpa2src verify <project> [--against <input>]
-               (--sdk PATH | --sdk-version VER [--download])
-               [--keep-temp] [--yes] [--json]
+               [--sdk PATH | --sdk-version VER] [--download]
+               [--keep-temp] [--timeout SECONDS] [--yes] [--json]
 ```
 
-- `--against` defaults to the input recorded in the project manifest.
+Recompiles the project with a Ren'Py SDK in a temporary copy and compares every
+decompiled script's AST with the original compiled script.
+
+- The SDK: `--sdk PATH` (an unpacked SDK), or `--sdk-version X.Y.Z` looked up in the
+  cache (`$RPA2SRC_CACHE_DIR/sdk/renpy-X.Y.Z-sdk`). Without either, the game's version from
+  the project manifest is used. `--download` fetches a missing SDK from renpy.org.
+- The originals: `--against INPUT`, else the input recorded in the manifest, else the
+  compiled scripts the project keeps in `old-game/` (or next to the sources with
+  `--names inplace`). So a project can be verified without the original game.
 - Before running, a warning is shown: compiling with the SDK executes the game's `init`
-  code. `--yes` confirms without asking (for CI).
+  code. `--yes` confirms without asking (for CI); without a terminal and without `--yes`
+  the command refuses (`IN040`).
+- Per file: `identical` (same AST, line numbers included), `equivalent` (same AST once
+  line numbers are ignored), `differs` (with the path to the first difference),
+  `failed` (no compiled script produced, or it cannot be loaded) or `skipped` (no
+  original found).
+- Exit code `4` if anything `differs` or `failed`; a compile error is exit code `1` and
+  shows the SDK's own error message.
 
 ```
-$ rpa2src verify ~/Games/MyVN-1.2-pc-src --sdk-version 7.4.11 --download
-Compiling with Ren'Py SDK 7.4.11 (cached) …
-  identical    54
-  equivalent    3   (init offset reconstructed)
-  differs       1   game/chapters/ch3.rpy: stmts[118].items[2].condition
+$ rpa2src verify ~/Games/MyVN-1.2-pc-src --download
+Compiling with Ren'Py SDK 7.4.11 (~/.cache/rpa2src/sdk/renpy-7.4.11-sdk) …
+  identical      54
+  equivalent      3   (line numbers differ)
+  differs         1
+    game/chapters/ch3.rpy: stmts[118].items[2].condition
+        original:   'points > 3'
+        recompiled: 'points >= 3'
 Verdict: 57/58 match.
 ```
+
+With `--json`: a single document with `"schema": "rpa2src.verify/1"`, the SDK, a
+`summary` with the counts and one entry per file.
 
 ### plugins
 
@@ -329,7 +350,7 @@ Shows plugins, their extension points and where they were loaded from (entry poi
 | `1` | error: input not recognized, no permission, fatal failure |
 | `2` | invalid arguments |
 | `3` | partial success: the project was assembled but has `fallback`/`failed` items; or warnings under `--strict` |
-| `4` | `verify`: differences found |
+| `4` | `verify`: differences found (or a script could not be recompiled) |
 | `5` | `inject`: the game produced no dump (crashed or timed out); the game's `traceback.txt` is shown |
 | `130` | interrupted (Ctrl+C); the manifest is saved, continue with `--resume` |
 

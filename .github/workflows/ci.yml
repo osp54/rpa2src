@@ -21,3 +21,39 @@ jobs:
       - run: ruff check src tests
       - run: mypy
       - run: python -m pytest
+
+  golden:
+    # Decompile → recompile with real Ren'Py SDKs → identical ASTs (DESIGN §7, M4).
+    name: golden (Ren'Py ${{ matrix.renpy }})
+    strategy:
+      fail-fast: false
+      matrix:
+        renpy: ["7.4.11", "8.3.7", "8.6.2"]
+    runs-on: ubuntu-latest
+    env:
+      RPA2SRC_CACHE_DIR: ${{ github.workspace }}/../rpa2src-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../rpa2src-cache/sdk
+          key: renpy-sdk-${{ matrix.renpy }}
+      - name: Get the SDK
+        run: |
+          python - <<'PY'
+          import os
+          from rpa2src.verify import download, find_cached, parse_version
+          v = parse_version("${{ matrix.renpy }}")
+          sdk = find_cached(v) or download(v)
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"RPA2SRC_TEST_SDK={sdk.root}\n")
+          PY
+      - name: Round-trip and verify with the real SDK
+        run: >
+          python -m pytest -v -rs
+          tests/decompile/test_decompile_roundtrip.py
+          tests/unit/test_verify.py::test_verify_real_sdk
