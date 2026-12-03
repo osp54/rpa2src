@@ -13,7 +13,14 @@ rpa2src convert ~/Games/MyVN-1.2-pc --inject   # game with its own encryption: c
 
 Supports games built with Ren'Py 6.18 and newer.
 
-> **Status: design phase.** There is no code yet; see the design documents below.
+> **Status: early development (0.1.0.dev0).** Working: `inspect`, `ls`, `cat`, `extract`,
+> `decompile`, `ast` and `convert` for Ren'Py 6.18–8.6 games with standard RPA archives.
+> Not yet: `verify`, `--inject`, zip/apk input, screen language 1, the 8.5+ test language.
+>
+> ```
+> pip install -e .
+> rpa2src convert path/to/MyVN-1.0-pc        # → MyVN-1.0-pc-src/
+> ```
 
 ## Documents
 
@@ -23,6 +30,7 @@ Supports games built with Ren'Py 6.18 and newer.
   exit codes, JSON events, config.
 - [docs/FORMATS.md](docs/FORMATS.md) — `.rpa` and `.rpyc` formats and the Ren'Py loader
   rules, checked against the engine source.
+- [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) — every diagnostic code and what it means
 
 ## Key decisions
 

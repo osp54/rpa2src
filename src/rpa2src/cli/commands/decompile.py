@@ -7,6 +7,7 @@ from pathlib import Path
 from rpa2src import api
 from rpa2src.cli.commands._decompile_opts import add_decompile_options, decompile_options
 from rpa2src.cli.context import Context
+from rpa2src.diagnostics import Level
 from rpa2src.errors import InputError, Rpa2SrcError
 from rpa2src.pipeline import scripts as sj
 from rpa2src.pipeline.output import atomic_writer
@@ -51,17 +52,46 @@ def _collect(inputs: list[str], output: Path | None) -> list[tuple[str, bytes, P
     return items
 
 
+def _siblings(inputs: list[str], seen: set[str]) -> list[bytes]:
+    """Other compiled scripts next to file inputs: they may register screen statements."""
+    out: list[bytes] = []
+    for raw in inputs:
+        p = Path(raw).expanduser()
+        if not p.is_file():
+            continue
+        for q in sorted(p.parent.iterdir()):
+            if q.suffix.lower() in (".rpyc", ".rpymc") and str(q) not in seen:
+                seen.add(str(q))
+                out.append(q.read_bytes())
+    return out
+
+
+def _prescan(items: list[tuple[str, bytes, Path | None]], extra: list[bytes],
+             opts: dict[str, object]) -> dict[str, tuple[str, str]]:
+    """Custom screen statements registered anywhere in the inputs (DESIGN §5.5)."""
+    found: dict[str, tuple[str, str]] = {}
+    for name, data in [*((n, d) for n, d, _ in items), *(("", d) for d in extra)]:
+        so = sj.scan_job(name, data, opts)
+        if so.ok:
+            found.update(so.sl_displayables)
+    return found
+
+
 def run(args: argparse.Namespace, ctx: Context) -> int:
     c = ctx.console
     items = _collect(args.inputs, args.output)
     if args.stdout and len(items) != 1:
         raise InputError("--stdout needs exactly one script", code="IN032")
     opts = decompile_options(args)
+    explicit = dict(opts.get("sl_custom_names") or {})
+    extra = _siblings(args.inputs, {name for name, _, _ in items})
+    opts["sl_custom_names"] = {**_prescan(items, extra, opts), **explicit}
     failed = 0
     for name, data, default_target in items:
         res = sj.decompile_job(name, data, opts)
         for d in res.diagnostics:
-            c.message("  " + d.format())
+            if d.level is not Level.INFO or c.verbose:
+                c.message("  " + d.format())
         if not res.ok or res.text is None:
             failed += 1
             continue

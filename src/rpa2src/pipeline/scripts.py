@@ -40,6 +40,22 @@ class DecompileOutcome:
     diagnostics: list[dg.Diagnostic] = field(default_factory=list)
 
 
+def _plain_str(x: object) -> str:
+    """Decompiler values can be fake-class str subclasses (PyExpr); results must pickle."""
+    return str.__str__(x) if isinstance(x, str) else str(x)
+
+
+def _opt_str(x: object) -> str | None:
+    return None if x is None else _plain_str(x)
+
+
+def _plain_diag(d: dg.Diagnostic) -> dg.Diagnostic:
+    return dg.Diagnostic(
+        _plain_str(d.code), d.level, _plain_str(d.message), _opt_str(d.path),
+        None if d.line is None else int(d.line), _opt_str(d.hint),
+    )
+
+
 def _failure(logical: str, e: BaseException, stage: str) -> dg.Diagnostic:
     if isinstance(e, Rpa2SrcError):
         return dg.error(e.code, f"{stage} failed: {e}", path=logical, hint=e.hint)
@@ -58,9 +74,12 @@ def scan_job(logical: str, data: bytes, options: dict[str, Any]) -> ScanOutcome:
     except Exception as e:  # report, never crash the pool
         return ScanOutcome(logical, False, diagnostics=[_failure(logical, e, "scan")])
     return ScanOutcome(
-        logical, True, info.source_filename, dict(info.sl_displayables),
-        dict(info.config_settings), list(info.uses_custom_loader), md5,
-        list(script.diagnostics),
+        logical, True, _opt_str(info.source_filename),
+        {_plain_str(k): (_plain_str(v[0]), _plain_str(v[1]))
+         for k, v in info.sl_displayables.items()},
+        {_plain_str(k): _plain_str(v) for k, v in info.config_settings.items()},
+        [_plain_str(x) for x in info.uses_custom_loader], md5,
+        [_plain_diag(d) for d in script.diagnostics],
     )
 
 
@@ -71,7 +90,10 @@ def decompile_job(logical: str, data: bytes, options: dict[str, Any]) -> Decompi
         res = decompile_rpyc(data, DecompileOptions(**options))
     except Exception as e:
         return DecompileOutcome(logical, False, diagnostics=[_failure(logical, e, "decompile")])
-    return DecompileOutcome(logical, True, res.text, res.source_filename, list(res.diagnostics))
+    return DecompileOutcome(
+        logical, True, _plain_str(res.text), _opt_str(res.source_filename),
+        [_plain_diag(d) for d in res.diagnostics],
+    )
 
 
 def source_matches(source: bytes, md5: bytes | None) -> bool:

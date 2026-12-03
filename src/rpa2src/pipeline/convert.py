@@ -269,8 +269,12 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
                 data = _read(e)
                 script_bytes[e.key] = data
                 futs.append(pool.submit(sj.scan_job, e.logical, data, dec_opts))
-            for i, sfut in enumerate(futs, 1):
-                so = sfut.result()
+            for i, (e, sfut) in enumerate(zip(plan.scripts, futs, strict=True), 1):
+                try:
+                    so = sfut.result()
+                except Exception as exc:  # worker died or result not transferable
+                    so = sj.ScanOutcome(e.logical, False, diagnostics=[
+                        dg.error("DEC001", f"scan failed: {exc!r}", path=e.logical)])
                 scans[lookup_key(so.logical)] = so
                 sink(ev.progress("scan", i, len(futs)))
     else:
@@ -336,7 +340,12 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
                 for e in todo
             }
             for i, (k, dfut) in enumerate(dfuts.items(), 1):
-                outcomes[k] = dfut.result()
+                try:
+                    outcomes[k] = dfut.result()
+                except Exception as exc:
+                    logical = next(e.logical for e in todo if e.key == k)
+                    outcomes[k] = sj.DecompileOutcome(logical, False, diagnostics=[
+                        dg.error("DEC001", f"decompile failed: {exc!r}", path=logical)])
                 sink(ev.progress("decompile", i, len(dfuts)))
 
     for e in plan.scripts:

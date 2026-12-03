@@ -106,3 +106,43 @@ def test_unsupported_version(make_game, tmp_path: Path) -> None:  # type: ignore
     with pytest.raises(InputError) as ei:
         convert(open_game(root), ConvertOptions(tmp_path / "out", scripts="keep-rpyc"))
     assert ei.value.code == "VER010"
+
+
+DATA = Path(__file__).parent.parent / "data" / "rpyc" / "8.6.2"
+
+
+def _nonblank(text: str) -> list[str]:
+    return [line.rstrip() for line in text.splitlines() if line.strip()]
+
+
+def test_decompile_real_scripts_in_process_pool(tmp_path: Path) -> None:
+    """Real 8.6.2 .rpyc files, packed into an archive, through a real process pool."""
+    from rpa2src.formats import rpa
+
+    root = tmp_path / "Real-pc"
+    (root / "renpy").mkdir(parents=True)
+    (root / "renpy" / "vc_version.py").write_text("version = '8.6.2.26112614'\n")
+    game = root / "game"
+    game.mkdir()
+    files = {p.relative_to(DATA).as_posix(): p.read_bytes() for p in DATA.rglob("*.rpyc")}
+    (game / "scripts.rpa").write_bytes(rpa.write_archive(files))
+    # a shipped source that matches its .rpyc is used verbatim
+    (game / "options.rpy").write_bytes((DATA / "options.rpy").read_bytes())
+
+    out = tmp_path / "proj"
+    res = convert(open_game(root), ConvertOptions(out, jobs=2))
+    assert res.status == "ok", [d.format() for d in res.diagnostics]
+    kinds = {f["path"]: f["kind"] for f in res.files}
+    assert kinds["game/options.rpy"] == "original-source"
+    assert kinds["game/script.rpy"] == "decompiled"
+    assert kinds["game/tl/french/script.rpy"] == "decompiled"
+    assert (out / "game/options.rpy").read_bytes() == (DATA / "options.rpy").read_bytes()
+    # the pool path yields exactly what an in-process decompile does
+    from rpa2src.decompile import DecompileOptions, decompile_rpyc
+
+    direct = decompile_rpyc((DATA / "script.rpyc").read_bytes(), DecompileOptions())
+    assert (out / "game/script.rpy").read_text(encoding="utf-8") == direct.text
+    assert "label start:" in _nonblank(direct.text)
+    # statement names for save compatibility
+    assert (out / "old-game/script.rpyc").read_bytes() == (DATA / "script.rpyc").read_bytes()
+    assert not list((out / "game").rglob("*.rpyc"))

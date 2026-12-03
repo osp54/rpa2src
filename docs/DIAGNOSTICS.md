@@ -1,0 +1,119 @@
+# Diagnostics reference
+
+Every problem rpa2src reports carries a stable code. The prefix names the subsystem; the
+level (`info`, `warning`, `error`) is given per code below. Codes appear in the terminal,
+in `--json` event streams (`"type": "diag"`) and in `.rpa2src/manifest.json`.
+
+Codes are never reused for a different meaning. Gaps in the numbering are reserved.
+
+| Prefix | Subsystem |
+|---|---|
+| `IN` | input and output paths, command-line arguments |
+| `VER` | Ren'Py version detection |
+| `ARC` | RPA archives and runtime loaders |
+| `VFS` | the virtual file system (lookup, shadowing, path safety) |
+| `RPYC` | the compiled-script container and its pickle |
+| `DEC` | the decompiler |
+| `PRJ` | project assembly |
+| `INJ` | injection mode |
+| `SEC` | security: refused pickle content |
+
+## IN — input and output
+
+| Code | Level | Meaning |
+|---|---|---|
+| IN000 | error | the input path does not exist |
+| IN001 | error | the input is not a Ren'Py game, archive or compiled script |
+| IN002 | error | `convert`/`extract` got a single `.rpyc`; use `decompile` |
+| IN003 | error | `convert` needs a game folder, not standalone archives or scripts |
+| IN010 | error | zip/apk inputs are not supported yet; unpack first |
+| IN020 | error | the output directory is inside the input |
+| IN021 | error | the output path exists and is not a directory |
+| IN022 | error | the output directory exists and is not empty (see `--if-exists`) |
+| IN023 | error | the output directory was not created by this rpa2src command; refusing to overwrite or resume it |
+| IN024 | error | `--resume` into an output produced from a different input |
+| IN030 | error | malformed `--sl-displayable` value |
+| IN031 | error | decompiling a whole game needs `-o` |
+| IN032 | error | `--stdout` needs exactly one script |
+
+## VER — version detection
+
+| Code | Level | Meaning |
+|---|---|---|
+| VER002 | warning | the Ren'Py version could not be determined reliably; pass `--renpy-version` |
+| VER010 | error | the game was made with Ren'Py older than 6.18, which is not supported |
+
+## ARC — archives and loaders
+
+| Code | Level | Meaning |
+|---|---|---|
+| ARC000 | error | an archive could not be read (I/O error) |
+| ARC001 | error | not a known RPA header |
+| ARC002 | error | malformed RPA header, or the index offset is outside the file |
+| ARC003 | error | the archive index is not a valid pickle of the expected shape |
+| ARC004 | error | an index entry points outside the archive |
+| ARC010 | error | a `.rpa` with an unknown header: probably a custom format; try `--inject` |
+| ARC020 | warning | a member name is not UTF-8 and was decoded as latin-1 |
+| ARC030 | error | a member could not be extracted |
+| ARC040 | warning | the game installs a custom loader; files it decrypts at runtime may be unreadable offline |
+
+## VFS — file system
+
+| Code | Level | Meaning |
+|---|---|---|
+| VFS001 | error | the requested file is not in the game |
+| VFS003 | warning | an unsafe or colliding path was renamed in the output |
+| VFS020 | info | `config.force_archives` is set: archives take precedence over loose files |
+
+## RPYC — compiled-script container
+
+| Code | Level | Meaning |
+|---|---|---|
+| RPYC001 | error | truncated slot table |
+| RPYC002 | error | a slot points outside the file |
+| RPYC020 | info/error | slot 1 is missing (slot 2 used instead), or no usable slot |
+| RPYC021 | info | legacy RPYC v1 container (whole-file zlib) |
+| RPYC022 | info | Python 2 pickle (Ren'Py 7 or older) |
+| RPYC023 | warning | byte strings that are not UTF-8 were decoded as latin-1 |
+| RPYC024 | info | a game-defined class was loaded as an inert stub (normal for custom statements and displayables) |
+| RPYC030 | error | pickle nesting too deep |
+| RPYC031 | error | the pickle does not fit the class it references |
+| RPYC032 | error | the pickle is not a `(data, statements)` pair |
+| RPYC040 | error | the file is obfuscated and no `--try-harder` strategy could read it |
+| RPYC041 | info | the file is obfuscated and was read with `--try-harder` |
+
+## DEC — decompiler
+
+| Code | Level | Meaning |
+|---|---|---|
+| DEC000 | error | nothing was decompiled |
+| DEC001 | error | decompiling a file failed (the message carries the cause); `convert` keeps the `.rpyc` |
+| DEC002 | error | statement nesting too deep |
+| DEC005 | warning | two scripts claim the same output path; the second gets a suffix |
+| DEC010 | error/warning | the decompiler met a construct it cannot write (warning with `--permissive`) |
+| DEC011 | error | a required init, init label or translate block is missing |
+| DEC012 | error | mismatched paired statements |
+| DEC013 | error | unknown `rpy` directive |
+| DEC020 | info | decompiler note |
+| DEC030 | error | screen language 1 (Ren'Py 6.x screens) is not supported yet |
+| DEC031 | error | unknown custom screen displayable; pass `--sl-displayable` |
+| DEC032 | info | a statement name for a custom displayable was guessed |
+| DEC033 | error | a block cannot start on the same line as an `at transform` block |
+| DEC034 | error | the Ren'Py 8.5+ test language is not supported yet |
+| DEC040 | error | canonical code for a translation block could not be computed |
+| DEC041 | warning | `--translate`: no translations for that language in this file |
+
+## PRJ — project assembly
+
+| Code | Level | Meaning |
+|---|---|---|
+| PRJ005 | warning | two files map to the same output path (extract); the second is skipped |
+| PRJ010 | info | a shipped `.rpy` does not match its `.rpyc`; the decompiled version is used and the shipped one kept in `.rpa2src/stale-sources/` |
+
+## SEC — security
+
+| Code | Level | Meaning |
+|---|---|---|
+| SEC001 | error | a pickle references a global outside the allowlist; nothing was executed |
+| SEC002 | error | a pickle uses persistent ids |
+| SEC010 | warning | `--permissive`: a forbidden global was replaced by an inert stub |

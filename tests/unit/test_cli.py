@@ -101,3 +101,19 @@ def test_convert_cli(game_root: Path, tmp_path: Path, capsys: pytest.CaptureFixt
     # existing output without --if-exists → usage-level error, nothing touched
     code, _, err = run(capsys, "convert", str(game_root), "-o", str(out), "--scripts", "keep-rpyc")
     assert code == 1 and "IN02" in err
+
+
+def test_decompile_cli_prescans_screen_statements(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = Path(__file__).parent.parent / "data" / "rpyc" / "8.6.2"
+    # screens.rpyc uses a statement registered in 00meter.rpyc, found by the pre-scan
+    code, out, _ = run(capsys, "decompile", str(data / "screens.rpyc"), "--stdout")
+    assert code == 0 and "meter value points" in out
+
+    code, _, _ = run(capsys, "decompile", str(data), "-o", str(tmp_path / "out"))
+    assert code == 0
+    assert (tmp_path / "out" / "tl" / "french" / "script.rpy").exists()
+
+    code, out, _ = run(capsys, "ast", str(data / "options.rpyc"))
+    assert code == 0 and "renpy.ast.Init" in out
