@@ -1,6 +1,6 @@
 # rpa2src — спецификация CLI
 
-> Статус: **черновик** · соответствует [DESIGN.md](DESIGN.md) v0.1
+> Статус: **черновик** · соответствует [DESIGN.md](DESIGN.md) v0.2
 >
 > Сообщения самой программы — на английском (локализация позже), поэтому примеры вывода
 > ниже тоже на английском.
@@ -20,8 +20,12 @@ rpa2src <путь>                     # то же, что rpa2src convert <пу
 | `decompile` | декомпилирует `.rpyc`/`.rpymc` в `.rpy`/`.rpym` |
 | `ls` | список файлов VFS игры или одного архива |
 | `cat` | выводит один файл из VFS в stdout |
-| `dump` | сырой AST `.rpyc` — для отладки и багрепортов |
+| `ast` | сырой AST `.rpyc` — для отладки и багрепортов |
+| `inject` | режим внедрения: запускает игру и снимает дамп того, что она сама расшифровала |
 | `verify` | проверяет проект «туда и обратно» против оригинальной игры |
+
+Игру запускают только `inject` и `convert --inject`, и всегда с подтверждением. Остальные
+команды её код не исполняют.
 | `plugins` | список установленных плагинов |
 
 ## Глобальные опции
@@ -68,7 +72,11 @@ rpa2src <путь>                     # то же, что rpa2src convert <пу
 rpa2src inspect <input> [--json]
 ```
 
-Читает только заголовки и индексы, поэтому быстрый даже на играх в десятки гигабайт.
+Читает только заголовки и индексы плюс быстрый проход по AST скриптов (стадия Scan),
+поэтому быстрый даже на играх в десятки гигабайт. Если игра использует собственный
+загрузчик или шифрование, строка `Protection` называет место в коде и предлагает
+`--inject`. Для Ren'Py старше 6.18 показывает версию и сообщает, что она не
+поддерживается (`VER010`).
 
 ```
 $ rpa2src inspect ~/Games/MyVN-1.2-pc
@@ -129,6 +137,11 @@ rpa2src convert <input> [-o DIR] [опции] [селекторы]
 | `--script-version {keep,drop}` | `keep` | `script_version.txt` включает режим совместимости движка |
 | `--renpy-version VER` | авто | переопределить версию и профиль |
 | `--try-harder` | | эвристики против обфускации (медленнее) |
+| `--inject` | | если офлайн что-то не прочиталось — снять дамп через запуск игры (как `inject`, дамп пишется в `.rpa2src/dump/`) |
+| `--inject-what`, `--inject-timeout`, `--no-launch`, `--yes` | | см. `inject` |
+| `--dump DIR` | `<input>-dump`, если есть | подключить готовый дамп |
+| `--no-dump` | | не подключать дамп, даже если он найден |
+| `--dump-priority {fill,override}` | `fill` | `fill` — дамп только для того, что офлайн не получил или получил «мусор»; `override` — данные из игры важнее всего |
 | `--init-offset {auto,on,off}` | `auto` | см. `decompile` |
 | `--sl-displayable NAME=SPEC` | | см. `decompile`; повторяемая |
 | `--line-layout {preserve,compact}` | `preserve` | см. `decompile` |
@@ -220,14 +233,62 @@ rpa2src cat MyVN-1.2-pc gui/textbox.png > textbox.png
 rpa2src cat MyVN-1.2-pc screens.rpyc --decompile | less
 ```
 
-### dump
+### ast
 
 ```
-rpa2src dump <file.rpyc> [--format {tree,json}] [--slot {1,2}] [--no-pyexpr] [--comparable]
+rpa2src ast <file.rpyc> [--format {tree,json}] [--slot {1,2}] [--no-pyexpr] [--comparable]
 ```
 
-`--comparable` убирает номера строк и имена, чтобы дампы разных компиляций можно было
+`--comparable` убирает номера строк и имена, чтобы выводы разных компиляций можно было
 сравнивать через `diff`.
+
+### inject
+
+```
+rpa2src inject <input> [-o DIR] [--what {auto,scripts,all}] [--include GLOB]...
+               [--timeout SEC] [--no-launch] [--yes] [--if-exists ...]
+rpa2src inject <input> --remove
+```
+
+Ставит в `game/` читаемый injector, запускает игру, ждёт, пока она сама отдаст свои
+скрипты и файлы, закрывает её и убирает за собой. Результат — папка дампа, которую
+`convert` подхватит автоматически. Как это устроено — в
+[DESIGN.md §5.10](DESIGN.md#510-inject--режим-внедрения).
+
+| Опция | По умолчанию | Описание |
+|---|---|---|
+| `-o, --output DIR` | `<input>-dump` рядом со входом | куда писать дамп |
+| `--what {auto,scripts,all}` | `auto` | `auto` — скрипты + файлы, которые офлайн не прочитались или выглядят зашифрованными; `scripts` — только скрипты; `all` — всё, что видит игра (может занять столько же места, сколько сама игра) |
+| `--include GLOB` | | добавить файлы в список снятия (повторяемая) |
+| `--timeout SEC` | `300` | сколько ждать дамп; потом игра закрывается, код выхода 5 |
+| `--no-launch` | | только поставить injector; игру запускает пользователь (Steam, Wine, нестандартный лаунчер), rpa2src ждёт и показывает прогресс |
+| `--yes` | | не спрашивать подтверждение запуска |
+| `--remove` | | убрать injector и всё, что rpa2src добавил в папку игры, по журналу (если прошлый запуск оборвался) |
+
+Работает для PC (Windows, Linux) и macOS. Android и web не поддерживаются. Если папка
+игры недоступна для записи — ошибка с подсказкой скопировать игру.
+
+```
+$ rpa2src inject ~/Games/ProtectedVN-pc
+ProtectedVN · Ren'Py 8.2.1 (py3) · pc
+Offline pass: 41 scripts unreadable (RPYC031: custom loads in game/protect.rpy:12)
+              1 208 files look encrypted (signature mismatch)
+
+This will RUN THE GAME so it can decrypt its own files.
+  injector  ~/Games/ProtectedVN-pc/game/zzz_rpa2src_inject.rpy  (plain text, read it if you like)
+  dump      ~/Games/ProtectedVN-pc-dump
+Continue? [y/N] y
+
+  ✓ Launch      ProtectedVN.sh (pid 41233)                1.8s
+  ✓ Scripts     41/41                                     0.7s
+  ✓ Files       1 208/1 208 · 512 MiB                     6.2s
+  ✓ Cleanup     game closed · injector removed
+
+Dump ready: ~/Games/ProtectedVN-pc-dump
+Next: rpa2src convert ~/Games/ProtectedVN-pc    (the dump is picked up automatically)
+```
+
+То же одной командой: `rpa2src convert ~/Games/ProtectedVN-pc --inject`.
 
 ### verify
 
@@ -270,6 +331,7 @@ rpa2src plugins [--json]
 | `2` | неверные аргументы |
 | `3` | частичный успех: проект собран, но есть `fallback`/`failed`; или предупреждения при `--strict` |
 | `4` | `verify`: найдены расхождения |
+| `5` | `inject`: игра не создала дамп (упала или истёк таймаут); показан `traceback.txt` игры |
 | `130` | прервано (Ctrl+C); manifest сохранён, можно продолжить с `--resume` |
 
 ## Потоки вывода и JSON
@@ -277,10 +339,11 @@ rpa2src plugins [--json]
 - stdout — данные, stderr — сообщения для человека и прогресс.
 - `inspect`, `ls`, `plugins`, `verify` с `--json` выводят **один JSON-документ** с полем
   `"schema"`.
-- `convert`, `extract`, `decompile` с `--json` выводят **NDJSON-события**, по одному на
-  строку:
+- `convert`, `extract`, `decompile`, `inject` с `--json` выводят **NDJSON-события**, по
+  одному на строку:
 
 ```
+{"v":1,"type":"stage","stage":"inject","state":"start","pid":41233}
 {"v":1,"type":"stage","stage":"assets","state":"start","total":4754}
 {"v":1,"type":"progress","stage":"assets","done":2901,"total":4754,"bytes":1503238553,"bytes_total":2480000000}
 {"v":1,"type":"item","stage":"decompile","path":"game/chapters/ch1.rpy","status":"written"}
@@ -362,4 +425,11 @@ rpa2src cat ~/Games/MyVN-1.2-pc screens.rpyc --decompile | less
 
 # Проверить точность декомпиляции
 rpa2src verify ~/dev/myvn --sdk-version 7.4.11 --download
+
+# Игра со своим шифрованием: снять дамп запуском игры и собрать проект
+rpa2src convert ~/Games/ProtectedVN-pc --inject
+
+# То же, но игру запускаю сам (например, через Steam)
+rpa2src inject ~/Games/ProtectedVN-pc --no-launch
+rpa2src convert ~/Games/ProtectedVN-pc
 ```
