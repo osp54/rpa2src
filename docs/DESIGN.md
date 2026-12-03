@@ -823,7 +823,7 @@ rpa2src/
 | **M4** verify | SDK cache, AST diff, golden matrix in CI | `verify` on the corpus: 100 % `identical`/`equivalent` |
 | **M5** Coverage | `--try-harder`, unofficial RPA, APK/web/macOS, 6.x profile + SL1, plugins | 6.18.3 / 6.99.14 golden round trips (SL1 included) in CI; zipped, APK and web builds convert and verify |
 | **M6** Injection | payload, generator, launch and cleanup, `DumpSource`; `inject`, `convert --inject` | on test games with their own `file_open_callback` and replaced `loads` (7.x and 8.x), `convert --inject` gives the same result as on an unprotected copy |
-| **M7** 1.0 | binaries, documentation, API and diagnostic codes frozen | — |
+| **M7** 1.0 | binaries, documentation, API and diagnostic codes frozen | release workflow builds and smoke-tests the wheel and four binaries; `test_api.py` and `test_diagnostic_codes.py` pin the API and the codes; tagging `v1.0.0` publishes |
 
 A payload prototype (running on 7.x and 8.x, launch point, cleanup) is worth doing right
 after M2: it tests the key assumption of injection mode, while the rest of the work on it
