@@ -18,6 +18,7 @@ from rpa2src.cli.commands import (
     inject,
     inspect,
     ls,
+    plugins_cmd,
     verify,
 )
 from rpa2src.cli.context import Context
@@ -25,7 +26,7 @@ from rpa2src.cli.render import Console
 from rpa2src.errors import Rpa2SrcError
 
 COMMANDS: list[ModuleType] = [
-    inspect, convert, extract, decompile, inject, verify, ls, cat, ast,
+    inspect, convert, extract, decompile, inject, verify, ls, cat, ast, plugins_cmd,
 ]
 DEFAULT_COMMAND = "convert"
 
@@ -51,6 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--color", choices=["auto", "always", "never"], default=argparse.SUPPRESS)
     g.add_argument("--no-progress", action="store_true", default=argparse.SUPPRESS)
     g.add_argument("-j", "--jobs", type=int, default=argparse.SUPPRESS, metavar="N")
+    g.add_argument("--plugin", action="append", default=argparse.SUPPRESS, metavar="FILE",
+                   help="load a plugin module (repeatable; runs its code: trust it)")
+    g.add_argument("--no-plugins", action="store_true", default=argparse.SUPPRESS,
+                   help="do not load installed plugins")
 
     parser = argparse.ArgumentParser(
         prog="rpa2src",
@@ -66,7 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-_VALUE_OPTS = {"-j", "--jobs", "--color"}
+_VALUE_OPTS = {"-j", "--jobs", "--color", "--plugin"}
 
 
 def _route_default(argv: list[str]) -> tuple[list[str], str | None]:
@@ -89,6 +94,16 @@ def _route_default(argv: list[str]) -> tuple[list[str], str | None]:
     return argv, None
 
 
+def _load_plugins(args: argparse.Namespace, console: Console) -> None:
+    from rpa2src import plugins
+
+    no_installed = getattr(args, "no_plugins", False) or bool(
+        os.environ.get("RPA2SRC_NO_PLUGINS"))
+    plugins.load(getattr(args, "plugin", []) or [], entry_points=not no_installed)
+    for w in plugins.warnings:
+        console.message(console.yellow("warning: ") + f"PLG002 {w}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
@@ -106,6 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE
     ctx = Context(console, getattr(args, "jobs", None) or _default_jobs())
     try:
+        _load_plugins(args, console)
         return int(args._run(args, ctx))
     except Rpa2SrcError as e:
         console.error(f"{e.code} {e}", getattr(e, "hint", None))

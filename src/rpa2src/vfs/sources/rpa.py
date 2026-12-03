@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import BinaryIO
 
 from rpa2src.errors import FormatError
 from rpa2src.formats import rpa
@@ -24,6 +25,9 @@ def open_index(path: Path, try_harder: bool = False) -> tuple[rpa.RpaIndex, Path
     with path.open("rb") as f:
         head = f.read(rpa.HEADER_PEEK)
         if rpa.detect(head) is None:
+            index = _plugin_index(f, size, head)
+            if index is not None:
+                return index, path
             if head.startswith(b"RPA-") or try_harder:
                 from rpa2src.deobf import archive
 
@@ -34,6 +38,29 @@ def open_index(path: Path, try_harder: bool = False) -> tuple[rpa.RpaIndex, Path
                 hint="the game may use a custom archive format; try --try-harder or --inject",
             )
         return rpa.read_index(f, size), path
+
+
+def _plugin_index(f: BinaryIO, size: int, head: bytes) -> rpa.RpaIndex | None:
+    from rpa2src import plugins
+
+    for name, strategy in plugins.registry().archive_strategies:
+        f.seek(0)
+        try:
+            index = strategy(f, size, head)
+        except Exception as e:
+            raise FormatError(f"plugin {name} failed on this archive: {e!r}",
+                              code="PLG010") from e
+        if index is None:
+            continue
+        for entry, segs in index.entries.items():
+            for s in segs:
+                if s.offset < 0 or s.length < 0 or s.offset + s.length > size:
+                    raise FormatError(f"plugin {name}: entry {entry!r} points outside the "
+                                      "archive", code="ARC004")
+        index.plugin = name
+        index.note = index.note or f"read by plugin {name}"
+        return index
+    return None
 
 
 class RpaSource:

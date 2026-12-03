@@ -107,35 +107,67 @@ def _validate(value: Any) -> tuple[dict, list]:
     return value[0], value[1]
 
 
+def _load_standard(data: bytes, options: DecompileOptions):
+    """(slot, loaded pickle, meta, stmts, diagnostics) of a standard container."""
+    diags: list[Diagnostic] = []
+    container = read_container(data)
+    slot, pickled = container.first_pickle(prefer=(1, 2))
+    if container.legacy:
+        diags.append(info("RPYC021", "legacy RPYC v1 container (no slot table)"))
+    if slot != 1:
+        diags.append(warning("RPYC020", f"slot 1 missing, used slot {slot}",
+                             hint="slot 2 holds the AST after static transforms"))
+    loaded = safe_loads(pickled, permissive=options.permissive)
+    meta, stmts = _validate(loaded.value)
+    return slot, loaded, meta, stmts, diags
+
+
+def _load_with_plugins(data: bytes, options: DecompileOptions):
+    """Plugin decryptors (DESIGN §5.12): the first that yields a loadable script wins."""
+    from rpa2src import plugins
+
+    for name, decrypt in plugins.registry().rpyc_decryptors:
+        try:
+            new = decrypt(data)
+        except Exception:
+            continue
+        if not new or new == data:
+            continue
+        try:
+            slot, loaded, meta, stmts, diags = _load_standard(new, options)
+        except (UnsafePickleError, LimitExceeded):
+            raise
+        except FormatError:
+            continue
+        diags.insert(0, info("RPYC042", f"decrypted by plugin {name}"))
+        return slot, loaded, meta, stmts, diags
+    return None
+
+
 def load_rpyc(data: bytes, options: DecompileOptions | None = None) -> LoadedScript:
     """Parse the container, pick slot 1 (fallback 2) and safely unpickle the AST."""
     options = options or DecompileOptions()
-    diags: list[Diagnostic] = []
-    slot = 1
     try:
-        container = read_container(data)
-        slot, pickled = container.first_pickle(prefer=(1, 2))
-        if container.legacy:
-            diags.append(info("RPYC021", "legacy RPYC v1 container (no slot table)"))
-        if slot != 1:
-            diags.append(warning("RPYC020", f"slot 1 missing, used slot {slot}",
-                                 hint="slot 2 holds the AST after static transforms"))
-        loaded = safe_loads(pickled, permissive=options.permissive)
-        meta, stmts = _validate(loaded.value)
+        slot, loaded, meta, stmts, diags = _load_standard(data, options)
     except (UnsafePickleError, LimitExceeded):
         raise
     except FormatError as e:
-        if not options.try_harder:
+        by_plugin = _load_with_plugins(data, options)
+        if by_plugin is not None:
+            slot, loaded, meta, stmts, diags = by_plugin
+        elif not options.try_harder:
             raise
-        try:
-            result = deobf.read_ast(data, permissive=options.permissive)
-        except FormatError as e2:
-            raise FormatError(f"{e}; --try-harder: {e2}", code=e2.code) from e
-        diags = [info("RPYC041", "file is obfuscated; loaded with --try-harder strategies: "
-                      + "; ".join(n for n in result.notes if "success" in n or "round" in n))]
-        slot = 1
-        loaded = result.loaded
-        meta, stmts = _validate(loaded.value)
+        else:
+            try:
+                result = deobf.read_ast(data, permissive=options.permissive)
+            except FormatError as e2:
+                raise FormatError(f"{e}; --try-harder: {e2}", code=e2.code) from e
+            diags = [info("RPYC041", "file is obfuscated; loaded with --try-harder strategies: "
+                          + "; ".join(n for n in result.notes
+                                      if "success" in n or "round" in n))]
+            slot = 1
+            loaded = result.loaded
+            meta, stmts = _validate(loaded.value)
     diags.extend(_load_diagnostics(loaded))
     return LoadedScript(meta=meta, stmts=stmts, slot=slot, diagnostics=diags)
 

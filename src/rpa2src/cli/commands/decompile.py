@@ -98,7 +98,10 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         opts["renpy_version"] = min(detected)
     explicit = dict(opts.get("sl_custom_names") or {})
     extra = _siblings(args.inputs, {name for name, _, _ in items})
-    opts["sl_custom_names"] = {**_prescan(items, extra, opts), **explicit}
+    from rpa2src import plugins
+
+    opts["sl_custom_names"] = {**_prescan(items, extra, opts),
+                               **plugins.registry().sl_displayables, **explicit}
     failed = 0
     for name, data, default_target in items:
         res = sj.decompile_job(name, data, opts)

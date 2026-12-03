@@ -651,21 +651,37 @@ linters), stable across versions and documented in `docs/diagnostics.md`.
 ### 5.12 Plugins
 
 Plugins are loaded through entry points in the `rpa2src.plugins` group (installed as
-regular packages) or explicitly with `--plugin path.py`. A plugin receives the registry
-and can add:
+regular packages) or explicitly with `--plugin path.py`. A plugin is a module with
+`register(registry)` (and optionally `NAME`, `VERSION`); `register` adds functions to the
+registry:
 
-| Extension point | Purpose |
-|---|---|
-| `ArchiveStrategy` | a new or non-standard archive format |
-| `RpycExtractor`, `RpycDecryptor` | `.rpyc` obfuscation |
-| `InputLayout` | a new distribution form |
-| `ProfilePatch` | a new Ren'Py version or a modified engine |
-| `SLDisplayableSpec` | user-defined screen elements |
-| `AssetDecoder` | decrypting assets of a specific game |
-| `PostProcessor` | post-assembly steps: formatter, asset conversion, a custom report |
+| Registry method | Called as | Purpose |
+|---|---|---|
+| `add_archive_strategy` | `fn(f, size, head) -> RpaIndex \| None` | an archive with a header rpa2src does not know; tried before the `--try-harder` heuristic; the index is validated against the file size (ARC013) |
+| `add_rpyc_decryptor` | `fn(data) -> bytes \| None` | a compiled script that does not load: return a standard RPC2 or legacy file (RPYC042) |
+| `add_sl_displayable` | `(name, displayable, children)` | a creator-defined screen statement, like `--sl-displayable` (explicit flags win) |
+| `add_asset_decoder` | `fn(logical, data) -> bytes \| None` | files whose bytes do not match their extension; the result must match it (ARC042) |
+| `add_post_processor` | `fn(project_dir, manifest)` | after `convert` assembled the project: formatter, asset conversion, a custom report |
 
-A plugin is executable code. `--no-plugins` disables all of them; the list of active ones
-is shown by `rpa2src plugins` and in the report header.
+```python
+# mygame.py: rpa2src --plugin mygame.py convert ~/Games/MyVN-1.0-pc
+NAME = "my-game"
+
+def decrypt(data):
+    if data.startswith(b"MYGAME"):
+        return bytes(b ^ 0x42 for b in data[6:])
+    return None
+
+def register(reg):
+    reg.add_rpyc_decryptor(decrypt)
+```
+
+Decompilation runs in worker processes: they load the same plugins again (file paths and
+entry points, not objects), so a plugin must be importable on its own. A plugin is
+executable code with the user's privileges. `--no-plugins` (or `RPA2SRC_NO_PLUGINS`)
+disables installed ones; the active ones are listed by `rpa2src plugins`, in the report
+header and in the manifest (`plugins`). New input layouts and engine profiles stay in
+rpa2src itself for now: they need changes in more than one stage.
 
 ### 5.13 Public API
 
