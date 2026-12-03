@@ -29,7 +29,7 @@ from __future__ import annotations
 from io import StringIO
 from operator import itemgetter
 
-from . import atl, sl2, testcase
+from . import atl, sl1, sl2, testcase
 from .errors import DecompileError
 from .renpycompat import PYEXPR_TYPES, renpy
 from .scan import iter_nodes
@@ -923,11 +923,12 @@ class Decompiler(DecompilerBase):
         self.require_init()
         screen = ast.screen
         if isinstance(screen, renpy.screenlang.ScreenLangScreen):
-            raise DecompileError(
-                f"screen language 1 screen {getattr(screen, 'name', '?')!r} is not supported "
-                "yet", code="DEC030", hint="Ren'Py 6.x screen language 1 support is planned")
-
-        if isinstance(screen, renpy.sl2.slast.SLScreen):
+            self.linenumber = sl1.pprint(
+                self.out_file, screen, self.options,
+                self.indent_level, self.linenumber, self.skip_indent_until_write
+            )
+            self.skip_indent_until_write = False
+        elif isinstance(screen, renpy.sl2.slast.SLScreen):
             self.linenumber = sl2.pprint(
                 self.out_file, screen, self.options,
                 self.indent_level, self.linenumber, self.skip_indent_until_write

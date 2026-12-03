@@ -50,6 +50,13 @@ def _basename(path):
     return path.split('/')[-1].split('\\')[-1]
 
 
+_PY2_STATEMENTS = frozenset({
+    "FunctionDef", "ClassDef", "Return", "Delete", "Assign", "AugAssign", "Print", "For",
+    "While", "If", "With", "Raise", "TryExcept", "TryFinally", "Assert", "Import",
+    "ImportFrom", "Exec", "Global", "Expr", "Pass", "Break", "Continue",
+})
+
+
 class AstDumper:
     """
     An object which handles the walking of a tree of python objects
@@ -92,7 +99,7 @@ class AstDumper:
                 self.print_string(ast)
             elif isinstance(ast, (bytes, bytearray)):
                 self.print_bytes(ast)
-            elif isinstance(ast, (int, bool)) or ast is None:
+            elif isinstance(ast, (int, bool, float, complex)) or ast is None:
                 self.print_other(ast)
             elif inspect.isclass(ast):
                 self.print_class(ast)
@@ -168,6 +175,11 @@ class AstDumper:
             return _MISSING
         if key == 'col_offset':
             return 0  # TODO maybe make this match?
+        if (key == 'lineno' and type(ast).__module__ in ('_ast', 'ast')
+                and type(ast).__name__ not in _PY2_STATEMENTS):
+            # screen language 1 code is a Python 2 AST: statements keep their lines when
+            # decompiled, a multi-line expression is printed on one line
+            return 0
         if key == 'name' and type(value) is tuple and value:
             name = value[0]
             if isinstance(name, str):

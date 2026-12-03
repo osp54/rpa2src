@@ -121,7 +121,7 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | DEC012 | error | mismatched paired statements |
 | DEC013 | error | unknown `rpy` directive |
 | DEC020 | info | decompiler note |
-| DEC030 | error | screen language 1 (Ren'Py 6.x screens) is not supported yet |
+| DEC030 | error | a screen language 1 screen has code the SL1 decompiler does not understand (an unexpected Python AST node or block layout) |
 | DEC031 | error | unknown custom screen displayable; pass `--sl-displayable` |
 | DEC032 | info | a statement name for a custom displayable was guessed |
 | DEC033 | error | a block cannot start on the same line as an `at transform` block |

@@ -128,7 +128,7 @@ In brief; byte layouts and references to engine code are in [FORMATS.md](FORMATS
 |---|---|---|
 | 8.x | 3 | Tier 1 |
 | 7.x | 2.7 | Tier 1 |
-| 6.18 – 6.99 | 2.7 | Tier 2: round-trip, `verify` and injection tested with the 6.18.3 and 6.99.14 SDKs in CI; SL1 screens (`screen 1 …`, only with an explicit language number) not yet |
+| 6.18 – 6.99 | 2.7 | Tier 2: round-trip, `verify` and injection tested with the 6.18.3 and 6.99.14 SDKs in CI, including SL1 screens (`screen 1 …`, only with an explicit language number) |
 | < 6.18 | 2 | **not supported** (decided): `inspect` shows the version, `convert` stops with `VER010` and points to unrpyc's `legacy` branch |
 
 The version is needed to pick a **profile**: the set of fake AST classes, `init offset`
@@ -397,8 +397,11 @@ bytes ─► Container ─► slot 1 (fallback: slot 2) ─► zlib (limited) �
   `python early/hide/in store`, `menu` with `set` and arguments, dialogue attributes and
   `id`, `show layer` and `camera`, `translate` blocks, `define`/`default` with a store.
 - **Python code** is stored in the AST as source text (`PyCode.source`, `PyExpr`) and is
-  recovered verbatim. SL1 (Ren'Py 6) stores a Python AST — it needs a code generator:
-  `ast.unparse` for py3 ASTs, our own printer for py2 ASTs (Tier 2).
+  recovered verbatim. SL1 (`screen 1`, Ren'Py 6.18–7.x) stores the Python 2 AST of the
+  generated `ui.*` calls: it is converted to the standard `ast` module's nodes and printed
+  with `ast.unparse` (statements keep their lines; a multi-line expression comes out on
+  one line), and the screen statements are rebuilt from the calls (port of unrpyc's
+  legacy `screendecompiler.py`). Output is `screen 1 name`, which 6.18+ parse as SL1.
 - **Failures are per whole file.** A file either decompiles completely or not at all. On
   failure the original `.rpyc` goes into `game/` (the project runs), the partial output
   goes into `.rpa2src/partial/<path>.rpy` for manual inspection, and a diagnostic with the
@@ -824,7 +827,7 @@ rpa2src/
 | **M2** Decompiler | container, `SafeUnpickler`, profiles 7 and 8, unrpyc port (script, ATL, SL2, translate); `decompile`, `ast` | golden tests for 7.4 and 8.x pass round-trip |
 | **M3** convert | Scan, project assembly, `old-game`, manifest, report, `--resume`, `--git` | the project opens and runs in the SDK, the original's saves load |
 | **M4** verify | SDK cache, AST diff, golden matrix in CI | `verify` on the corpus: 100 % `identical`/`equivalent` |
-| **M5** Coverage | `--try-harder`, unofficial RPA, APK/web/macOS, 6.x profile + SL1, plugins | — |
+| **M5** Coverage | `--try-harder`, unofficial RPA, APK/web/macOS, 6.x profile + SL1, plugins | 6.18.3 / 6.99.14 golden round trips (SL1 included) in CI; zipped, APK and web builds convert and verify |
 | **M6** Injection | payload, generator, launch and cleanup, `DumpSource`; `inject`, `convert --inject` | on test games with their own `file_open_callback` and replaced `loads` (7.x and 8.x), `convert --inject` gives the same result as on an unprotected copy |
 | **M7** 1.0 | binaries, documentation, API and diagnostic codes frozen | — |
 

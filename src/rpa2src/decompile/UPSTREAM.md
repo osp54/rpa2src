@@ -21,10 +21,12 @@ The decompiler is a port of [unrpyc](https://github.com/CensoredUsername/unrpyc)
 | `decompiler/translate.py`           | `decompile/translate.py`                  |
 | `decompiler/astdump.py`             | `decompile/astdump.py`                    |
 | `deobfuscate.py`                    | `decompile/deobf.py`                      |
+| `decompiler/screendecompiler.py` (`legacy`, `13f7e0e`) | `decompile/sl1.py` (Python 2 AST converted to `ast`; `codegen.py` replaced by `ast.unparse`) |
 | `unrpyc.py` (driver)                | `decompile/__init__.py` (rewritten as a pure API) |
 
-`decompile/scan.py` and `decompile/errors.py` are new. unrpyc's `decompiler/sl1decompiler.py`
-no longer exists on `master` (it lives on the `legacy` branch), so SL1 screens are not supported.
+`decompile/scan.py` and `decompile/errors.py` are new. The SL1 decompiler no longer exists on
+unrpyc's `master`; `decompile/sl1.py` is ported from the `legacy` branch (commit
+`13f7e0ec56a7134a5afc89d70f3e48823e715f3e`), with `screen 1` in the output.
 
 ## Local changes worth carrying back or re-checking on an upstream update
 
