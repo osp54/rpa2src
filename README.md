@@ -1,52 +1,51 @@
 # rpa2src
 
-Превращает сборку Ren'Py-игры в проект разработчика: распаковывает `.rpa`,
-декомпилирует `.rpyc` в `.rpy` по исходным путям, раскладывает ассеты так, как их видит
-движок, и собирает папку, которую можно открыть в Ren'Py Launcher, запустить, править и
-снова собрать.
+Turns a shipped Ren'Py game into a developer project: unpacks `.rpa` archives,
+decompiles `.rpyc` into `.rpy` at their original paths, lays out assets exactly as the
+engine sees them, and produces a folder you can open in the Ren'Py Launcher, run, edit
+and build again.
 
 ```sh
-rpa2src inspect ~/Games/MyVN-1.2-pc     # что внутри: версия Ren'Py, архивы, скрипты, защиты
-rpa2src convert ~/Games/MyVN-1.2-pc     # → ~/Games/MyVN-1.2-pc-src (проект для Ren'Py SDK)
-rpa2src convert ~/Games/MyVN-1.2-pc --inject   # игра со своим шифрованием: снять данные запуском игры
+rpa2src inspect ~/Games/MyVN-1.2-pc            # what's inside: Ren'Py version, archives, scripts, protections
+rpa2src convert ~/Games/MyVN-1.2-pc            # → ~/Games/MyVN-1.2-pc-src (a project for the Ren'Py SDK)
+rpa2src convert ~/Games/MyVN-1.2-pc --inject   # game with its own encryption: capture data by running the game
 ```
 
-Поддерживаются игры на Ren'Py 6.18 и новее.
+Supports games built with Ren'Py 6.18 and newer.
 
-> **Статус: проектирование.** Кода пока нет; ниже — ссылки на дизайн.
+> **Status: design phase.** There is no code yet; see the design documents below.
 
-## Документы
+## Documents
 
-- [docs/DESIGN.md](docs/DESIGN.md) — задача, принципы, выбор языка, архитектура,
-  безопасность, тестирование, дорожная карта.
-- [docs/CLI.md](docs/CLI.md) — спецификация командной строки: команды, опции, вывод,
-  коды выхода, JSON-события, конфиг.
-- [docs/FORMATS.md](docs/FORMATS.md) — форматы `.rpa` и `.rpyc` и правила загрузчика
-  Ren'Py, сверенные с исходниками движка.
+- [docs/DESIGN.md](docs/DESIGN.md) — goal, principles, language choice, architecture,
+  security, testing, roadmap.
+- [docs/CLI.md](docs/CLI.md) — command-line specification: commands, options, output,
+  exit codes, JSON events, config.
+- [docs/FORMATS.md](docs/FORMATS.md) — `.rpa` and `.rpyc` formats and the Ren'Py loader
+  rules, checked against the engine source.
 
-## Коротко о решениях
+## Key decisions
 
-- **Python ≥ 3.11, без runtime-зависимостей.** Декомпилятор портируется из
-  [unrpyc](https://github.com/CensoredUsername/unrpyc) (MIT) с сохранением авторства;
-  распространение через PyPI и standalone-бинари.
-- **Никакого `pickle.loads`** на данных игры — только ограниченный unpickler с белым
-  списком.
-- **Проект всегда запускается:** то, что не удалось декомпилировать, остаётся
-  оригинальным `.rpyc`.
-- **Сохранения не ломаются:** оригинальные `.rpyc` кладутся в `old-game/`, и Ren'Py
-  сохраняет имена стейтментов при пересборке.
-- **Точность проверяема:** `rpa2src verify` компилирует проект SDK той же версии и
-  сравнивает AST с оригиналом.
-- **Своё шифрование игры — через режим внедрения:** rpa2src кладёт в игру маленький
-  читаемый `.rpy`, запускает её, и игра сама отдаёт расшифрованные скрипты и файлы своим
-  же загрузчиком. Декомпилирует по-прежнему офлайн-декомпилятор. Запуск — только по явному
-  флагу и с подтверждением.
+- **Python ≥ 3.11, no runtime dependencies.** The decompiler is ported from
+  [unrpyc](https://github.com/CensoredUsername/unrpyc) (MIT) with attribution;
+  distributed via PyPI and standalone binaries.
+- **No `pickle.loads`** on game data — only a restricted unpickler with an allowlist.
+- **The project always runs:** anything that fails to decompile stays as the original
+  `.rpyc`.
+- **Saves keep working:** the original `.rpyc` files go into `old-game/`, so Ren'Py keeps
+  statement names stable when the project is rebuilt.
+- **Accuracy is verifiable:** `rpa2src verify` compiles the project with the same SDK
+  version and compares the AST with the original.
+- **Games with their own encryption — injection mode:** rpa2src drops a small, readable
+  `.rpy` into the game and launches it; the game hands over its decrypted scripts and
+  files through its own loader. Decompilation still happens in the offline decompiler.
+  The game is only launched on an explicit flag and after confirmation.
 
-## Для чего
+## What it's for
 
-Перевод и локализация, моды, восстановление собственных потерянных исходников,
-исследование и архивирование. Уважайте лицензии и права авторов игр.
+Translation and localization, mods, recovering your own lost sources, research and
+preservation. Respect the licenses and rights of game authors.
 
-## Лицензия
+## License
 
-MIT — см. [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).

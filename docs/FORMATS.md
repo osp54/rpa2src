@@ -1,188 +1,190 @@
-# Форматы Ren'Py — заметки для реализации
+# Ren'Py formats — implementation notes
 
-> Источник истины — код Ren'Py (MIT): `renpy/loader.py`, `renpy/script.py`,
-> `renpy/common/00compat.rpy`. Ссылки даны на функции, а не на номера строк: строки
-> меняются, функции — реже. Всё ниже сверено с текущей веткой `master` (декабрь 2026),
-> если не сказано иное.
+> The source of truth is the Ren'Py code (MIT): `renpy/loader.py`, `renpy/script.py`,
+> `renpy/common/00compat.rpy`. References point to functions rather than line numbers:
+> lines change, functions change less often. Everything below was checked against the
+> current `master` branch (December 2026) unless stated otherwise.
 >
-> Код unrpa (GPL-3.0) **не копируем**; упоминания unrpa ниже — только как источник
-> сведений о существовании форматов.
+> We **do not copy** unrpa code (GPL-3.0); unrpa is mentioned below only as a source of
+> information about which formats exist.
 
-## 1. Архивы RPA
+## 1. RPA archives
 
-Общее для всех версий:
+Common to all versions:
 
-- данные файлов лежат в архиве **без сжатия**;
-- индекс — `zlib(pickle(dict))`, где `dict`: `имя → [сегмент, …]`;
-- сегмент — `(offset, length)` или `(offset, length, prefix)`; `prefix` — байты, которые
-  нужно приписать перед данными. В py2-индексах `prefix` может быть `str` — Ren'Py
-  кодирует его в `latin-1`;
-- почти всегда у файла один сегмент; несколько — «путь совместимости» в
-  `load_from_archive`, данные склеиваются в памяти. Мы склеиваем потоково.
+- file data is stored in the archive **uncompressed**;
+- the index is `zlib(pickle(dict))`, where `dict` maps `name → [segment, …]`;
+- a segment is `(offset, length)` or `(offset, length, prefix)`; `prefix` is bytes to be
+  prepended to the data. In py2 indexes `prefix` may be a `str` — Ren'Py encodes it as
+  `latin-1`;
+- a file almost always has one segment; several segments take the "compatibility path"
+  in `load_from_archive`, which joins the data in memory. We join it as a stream.
 
-### RPA-3.0 (Ren'Py 6.x–8.x, основной)
+### RPA-3.0 (Ren'Py 6.x–8.x, the main format)
 
 ```
-"RPA-3.0 " + <16 hex: смещение индекса> + " " + <8 hex: ключ> + "\n"
+"RPA-3.0 " + <16 hex: index offset> + " " + <8 hex: key> + "\n"
 ```
 
 `RPAv3ArchiveHandler.read_index`: `offset = int(l[8:24], 16)`, `key = int(l[25:33], 16)`;
-индекс читается от `offset` до конца файла; у каждого сегмента
+the index is read from `offset` to the end of the file; for each segment
 `offset ^= key`, `length ^= key`.
 
 ### RPA-2.0
 
 ```
-"RPA-2.0 " + <16 hex: смещение индекса> + "\n"
+"RPA-2.0 " + <16 hex: index offset> + "\n"
 ```
 
-Без XOR.
+No XOR.
 
 ### RPA-1.0
 
-Индекс — отдельный файл `<stem>.rpi` (весь файл — `zlib(pickle)`, начинается с `78 9C`),
-данные — в `<stem>.rpa`.
+The index is a separate `<stem>.rpi` file (the whole file is `zlib(pickle)`, starting with
+`78 9C`); the data is in `<stem>.rpa`.
 
-### Неофициальные варианты
+### Unofficial variants
 
-По данным сторонних инструментов встречаются заголовки `RPA-3.2`, `RPA-4.0`,
-`ALT-1.0`, `ZiX-12A`, `ZiX-12B`, а также произвольные. Часть из них требует
-загрузчика, который поставляется вместе с игрой (у ZiX — `loader.pyo`). Точные
-раскладки фиксируем по образцам файлов, а не по чужому коду. Общая эвристика для
-неизвестного заголовка описана в [DESIGN.md §5.6](DESIGN.md#56-deobf--стратегии-для-нестандартных-форматов).
+According to third-party tools, the headers `RPA-3.2`, `RPA-4.0`, `ALT-1.0`, `ZiX-12A`,
+`ZiX-12B` occur in the wild, as well as arbitrary ones. Some of them need a loader that
+ships with the game (ZiX uses `loader.pyo`). Exact layouts are pinned down from sample
+files, not from other people's code. The generic heuristic for an unknown header is
+described in [DESIGN.md §5.6](DESIGN.md#56-deobf--strategies-for-non-standard-formats).
 
-Сам Ren'Py позволяет игре зарегистрировать собственный формат через
-`renpy.loader.archive_handlers` — такие игры видно после декомпиляции.
+Ren'Py itself lets a game register its own format via `renpy.loader.archive_handlers` —
+such games become visible after decompilation.
 
-## 2. Как движок находит файл (`renpy.loader`)
+## 2. How the engine finds a file (`renpy.loader`)
 
-Это нужно воспроизвести в `OverlayVFS`.
+`OverlayVFS` has to reproduce this.
 
-1. **Нормализация имени**: `lower_map[NFC(name.lower())]` — поиск регистронезависимый;
-   затем `config.renamed_files`.
-2. **Цепочка `file_open_callbacks`** — первый, кто вернул файл, побеждает:
-   1. `config.file_open_callback` — код игры (не эмулируем, только обнаруживаем);
-   2. файловая система по `config.searchpath` — если не включён `config.force_archives`;
-   3. архивы — в порядке списка `archives`;
-   4. APK на Android.
-3. **Порядок архивов**: `index_archives()` сортирует найденные архивы
-   `arc_files.sort(reverse=True)` по `(stem, ext, path)` — то есть по **убыванию** имени,
-   и при поиске побеждает первый архив, где есть файл.
-4. **Поиск архивов**: в текущих версиях — рекурсивный обход каждого каталога
-   `config.searchpath` (`walkdir`), файлы и папки, начинающиеся с `.`, пропускаются. В
-   старых версиях — только верхний уровень `game/`. Это часть профиля версии.
-5. **APK**: каждый компонент пути имеет префикс `x-`
-   (`assets/x-game/x-images/x-bg.png` → `images/bg.png`); в split-APK префикса нет.
+1. **Name normalization**: `lower_map[NFC(name.lower())]` — lookup is case-insensitive;
+   then `config.renamed_files`.
+2. **The `file_open_callbacks` chain** — the first callback that returns a file wins:
+   1. `config.file_open_callback` — game code (we don't emulate it, only detect it);
+   2. the file system along `config.searchpath` — unless `config.force_archives` is set;
+   3. archives — in the order of the `archives` list;
+   4. the APK on Android.
+3. **Archive order**: `index_archives()` sorts the found archives with
+   `arc_files.sort(reverse=True)` on `(stem, ext, path)` — i.e. by **descending** name —
+   and on lookup the first archive containing the file wins.
+4. **Archive discovery**: in current versions, a recursive walk of every directory in
+   `config.searchpath` (`walkdir`), skipping files and folders starting with `.`. In old
+   versions, only the top level of `game/`. This is part of the version profile.
+5. **APK**: every path component has an `x-` prefix
+   (`assets/x-game/x-images/x-bg.png` → `images/bg.png`); split APKs have no prefix.
 
-Следствие: `config.force_archives`, `config.renamed_files`, `config.file_open_callback`
-задаются кодом игры, поэтому их нужно извлечь из AST (стадия Scan) **до** того, как
-решать, какая копия ассета «настоящая».
+Consequence: `config.force_archives`, `config.renamed_files` and `config.file_open_callback`
+are set by game code, so they must be extracted from the AST (the Scan stage) **before**
+deciding which copy of an asset is the "real" one.
 
-## 3. Скомпилированные скрипты `.rpyc` / `.rpymc`
+## 3. Compiled scripts `.rpyc` / `.rpymc`
 
 ### RPYC v2 (`RENPY RPC2`)
 
 ```
-смещение 0     b"RENPY RPC2"                                   10 байт
-смещение 10    записи по 12 байт: uint32 slot, uint32 start, uint32 length
-               (struct "III", little-endian на всех целевых платформах)
-               до записи с slot == 0; writer резервирует 3 записи
-...            данные слотов: zlib(pickle((data, stmts)))
-последние 16   MD5 исходника (см. ниже)
+offset 0       b"RENPY RPC2"                                   10 bytes
+offset 10      12-byte entries: uint32 slot, uint32 start, uint32 length
+               (struct "III", little-endian on all target platforms)
+               up to the entry with slot == 0; the writer reserves 3 entries
+...            slot data: zlib(pickle((data, stmts)))
+last 16 bytes  MD5 of the source (see below)
 ```
 
-- **Слот 1** — AST до статических трансформаций (`Script.static_transforms` →
-  `renpy.translation.restructure`). Ближе к исходнику — **декомпилируем из него**.
-- **Слот 2** — AST после трансформаций. Движок читает сначала 2, потом 1. Используем как
-  запасной вариант (диагностика `RPYC020`).
-- `data` — словарь: `version` (script_version), `key` (`"unlocked"` или ключ), в новых
-  версиях ещё `deferred_parse_errors` и `expressions`.
-- `stmts` — список узлов `renpy.ast.*`; у каждого есть `filename`, `linenumber`, `name`.
+- **Slot 1** — the AST before static transforms (`Script.static_transforms` →
+  `renpy.translation.restructure`). Closer to the source — **we decompile from it**.
+- **Slot 2** — the AST after the transforms. The engine reads slot 2 first, then 1. We use
+  it as a fallback (diagnostic `RPYC020`).
+- `data` — a dict: `version` (script_version), `key` (`"unlocked"` or a key), and in newer
+  versions also `deferred_parse_errors` and `expressions`.
+- `stmts` — a list of `renpy.ast.*` nodes; each has `filename`, `linenumber`, `name`.
 
 ### RPYC v1 (legacy)
 
-Весь файл — `zlib(pickle((data, stmts)))`, без заголовка и слотов.
+The whole file is `zlib(pickle((data, stmts)))`, with no header and no slots.
 
-### MD5 в хвосте
+### The trailing MD5
 
-`Script.load_file` пишет `md5(<байты .rpy> + RPYC_MAGIC)`. `RPYC_MAGIC` — константа,
-которую разработчики Ren'Py меняют, чтобы форсировать перекомпиляцию (в текущем
-`master` — `b"_2026-08-05"`). В других версиях значение другое (в старых его может не
-быть вовсе), поэтому храним таблицу известных значений по версиям. Если MD5 не сошёлся ни
-с одним — сравниваем AST (механизм `verify`).
+`Script.load_file` writes `md5(<.rpy bytes> + RPYC_MAGIC)`. `RPYC_MAGIC` is a constant the
+Ren'Py developers change to force recompilation (in current `master` it is
+`b"_2026-08-05"`). Other versions use other values (old ones may not have it at all), so
+we keep a table of known values per version. If the MD5 matches none of them, we compare
+ASTs instead (the `verify` mechanism).
 
-Применение: решить, соответствует ли найденный в игре `.rpy` её `.rpyc`
+Use: deciding whether a `.rpy` found in the game matches its `.rpyc`
 (`--prefer-source`).
 
 ### `_ren.py`
 
-`foo_ren.py` компилируется в `foo.rpyc` (а не `foo_ren.rpyc`). У `_ren.py` свой
-синтаксис (Python с блоками `"""renpy`), поэтому декомпиляцию такого файла выводим как
-`foo.rpy` и сообщаем об этом в отчёте.
+`foo_ren.py` compiles to `foo.rpyc` (not `foo_ren.rpyc`). `_ren.py` has its own syntax
+(Python with `"""renpy` blocks), so the decompiled output for such a file is written as
+`foo.rpy`, and the report says so.
 
-### Имена стейтментов и `old-game/`
+### Statement names and `old-game/`
 
-При компиляции `.rpy` `Script.load_file` вызывает `merge_names` с AST из
-`old-game/<fn>c` и из `<fn>c` рядом с исходником. Поэтому оригинальные `.rpyc`,
-положенные в `old-game/`, сохраняют имена стейтментов — а значит, совместимость сейвов
-и rollback после пересборки.
+When compiling a `.rpy`, `Script.load_file` calls `merge_names` with the AST from
+`old-game/<fn>c` and from `<fn>c` next to the source. So original `.rpyc` files placed in
+`old-game/` preserve statement names — and therefore save and rollback compatibility
+after a rebuild.
 
-## 4. Pickle внутри `.rpa` и `.rpyc`
+## 4. Pickle inside `.rpa` and `.rpyc`
 
-- Ren'Py 8 — pickle Python 3; Ren'Py ≤ 7 — pickle Python 2 (protocol 2). Строки py2 `str`
-  при загрузке в Python 3 приходят как `bytes`: декодируем UTF-8, при ошибке — `latin-1`
-  с диагностикой.
-- Классы приходят через `GLOBAL`/`STACK_GLOBAL` (`renpy.ast Say` и т.п.) → `find_class`
-  возвращает фейковый класс из профиля. Py2-имена модулей отображаются на py3
+- Ren'Py 8 — Python 3 pickle; Ren'Py ≤ 7 — Python 2 pickle (protocol 2). Py2 `str` values
+  arrive as `bytes` when loaded in Python 3: we decode UTF-8 and fall back to `latin-1`
+  with a diagnostic.
+- Classes arrive via `GLOBAL`/`STACK_GLOBAL` (`renpy.ast Say`, etc.) → `find_class`
+  returns a fake class from the profile. Py2 module names are mapped to py3
   (`copy_reg` → `copyreg`, `__builtin__` → `builtins`).
-- Контейнеры движка (`renpy.revertable.RevertableList/Dict/Set`, в старых версиях —
-  `renpy.python.Revertable*`) отображаются на встроенные `list`/`dict`/`set`.
-- Всё вне белого списка — ошибка `SEC001` (или инертная заглушка с `--permissive`).
+- Engine containers (`renpy.revertable.RevertableList/Dict/Set`, in old versions
+  `renpy.python.Revertable*`) are mapped to the built-in `list`/`dict`/`set`.
+- Anything outside the allowlist is error `SEC001` (or an inert stub with `--permissive`).
 
-## 5. Определение версии
+## 5. Version detection
 
-Ren'Py старше 6.18 не поддерживается: такая версия определяется и сообщается (`VER010`), но
-конвейер останавливается.
+Ren'Py older than 6.18 is not supported: such a version is detected and reported
+(`VER010`), but the pipeline stops.
 
-| Источник | Что извлекаем |
+| Source | What we extract |
 |---|---|
-| `renpy/vc_version.py`, `renpy/__init__.py` | строка версии / `version_tuple`. Если есть только `.pyc`/`.pyo` — ищем строку версии регуляркой по байтам |
-| `log.txt` в корне | строка вида `Ren'Py 7.4.11.2266` |
-| `game/script_version.txt` | кортеж-литерал (`ast.literal_eval`), например `(7, 4, 11)` |
-| `lib/` | `py2-*` / `py3-*` / `python2.7` → поколение Python |
-| `.rpyc` | набор классов и атрибутов AST, типы строк в pickle |
+| `renpy/vc_version.py`, `renpy/__init__.py` | version string / `version_tuple`. If only `.pyc`/`.pyo` exist, search the bytes for the version string with a regex |
+| `log.txt` in the root | a line like `Ren'Py 7.4.11.2266` |
+| `game/script_version.txt` | a tuple literal (`ast.literal_eval`), e.g. `(7, 4, 11)` |
+| `lib/` | `py2-*` / `py3-*` / `python2.7` → Python generation |
+| `.rpyc` | the set of AST classes and attributes, string types in the pickle |
 
 ## 6. `script_version.txt`
 
-`00compat.rpy` читает его через `ast.literal_eval` и вызывает
-`_set_script_version(version)`, который включает поведение старых версий движка. Если
-открыть проект без этого файла в более новом SDK, поведение игры может измениться —
-поэтому по умолчанию файл сохраняется (`--script-version keep`).
+`00compat.rpy` reads it with `ast.literal_eval` and calls
+`_set_script_version(version)`, which turns on the behaviour of older engine versions. If
+the project is opened in a newer SDK without this file, the game's behaviour may change —
+so the file is kept by default (`--script-version keep`).
 
-Побочный эффект: наличие `script_version.*` выключает автоматические бэкапы скриптов
-(`Script.choose_backupdir`). Для проекта разработчика это стоит отметить в отчёте.
+Side effect: the presence of `script_version.*` disables automatic script backups
+(`Script.choose_backupdir`). Worth mentioning in the report for a developer project.
 
-## 7. Что доступно внутри запущенной игры
+## 7. What is available inside a running game
 
-На это опирается payload режима внедрения ([DESIGN.md §5.10](DESIGN.md#510-inject--режим-внедрения)).
-Всё вызывается **через атрибуты модулей и объектов в момент вызова**, а не через заранее
-сохранённые ссылки: если игра подменила функцию, payload должен попасть в её версию.
+This is what the injection-mode payload relies on
+([DESIGN.md §5.10](DESIGN.md#510-inject--injection-mode)). Everything is called
+**through module and object attributes at call time**, not through references saved in
+advance: if the game has replaced a function, the payload must end up in the game's
+version.
 
-| Что | Где | Зачем |
+| What | Where | Why |
 |---|---|---|
-| Список скриптов игры | `renpy.game.script.script_files` — пары `(fn, dir)`, `fn` без расширения; `dir is None` → файл в архиве. Заполняется `Script.scan_script_files` | что снимать |
-| Модули `.rpym` | `renpy.game.script.module_files` | то же для модулей |
-| Открытие скомпилированного файла | как в `Script.load_appropriate_file`: `dir is None` → `renpy.loader.load(fn + ".rpyc")`, иначе — файл `dir/fn.rpyc` на диске | тот же путь, что у движка |
-| Чтение слота | `renpy.game.script.read_rpyc_data(f, slot)` → распакованные байты pickle | учитывает подмену формата контейнера |
-| Распаковка | `renpy.script.loads` (в Ren'Py 8 — из `renpy.compat.pickle`) | учитывает подмену pickle-слоя |
-| Список всех файлов, видимых игре | `renpy.loader.listdirfiles(common=False, game=True)` → `(dir, fn)`; `dir is None` → в архиве | для `--what all` |
-| Чтение файла | `renpy.loader.load(name)` — проходит всю цепочку `file_open_callbacks`, включая `config.file_open_callback` игры | расшифрованные ассеты |
-| Имена стейтментов | `renpy.game.script.namemap` — остаётся в памяти | запасной путь «AST из памяти» |
-| Полный список стейтментов | `Script.all_stmts` — **выбрасывается** после загрузки, если не идёт lint | на него не рассчитываем |
-| Версия | `renpy.version_only`, `renpy.version_tuple`, `sys.version_info` | manifest дампа |
+| The game's scripts | `renpy.game.script.script_files` — `(fn, dir)` pairs, `fn` without extension; `dir is None` → the file is in an archive. Filled by `Script.scan_script_files` | what to capture |
+| `.rpym` modules | `renpy.game.script.module_files` | the same for modules |
+| Opening a compiled file | as in `Script.load_appropriate_file`: `dir is None` → `renpy.loader.load(fn + ".rpyc")`, otherwise the file `dir/fn.rpyc` on disk | the same path the engine takes |
+| Reading a slot | `renpy.game.script.read_rpyc_data(f, slot)` → decompressed pickle bytes | honours a replaced container format |
+| Unpickling | `renpy.script.loads` (in Ren'Py 8 — from `renpy.compat.pickle`) | honours a replaced pickle layer |
+| All files visible to the game | `renpy.loader.listdirfiles(common=False, game=True)` → `(dir, fn)`; `dir is None` → in an archive | for `--what all` |
+| Reading a file | `renpy.loader.load(name)` — goes through the whole `file_open_callbacks` chain, including the game's `config.file_open_callback` | decrypted assets |
+| Statement names | `renpy.game.script.namemap` — stays in memory | the "AST from memory" fallback |
+| Full statement list | `Script.all_stmts` — **discarded** after loading unless lint is running | we don't rely on it |
+| Version | `renpy.version_only`, `renpy.version_tuple`, `sys.version_info` | the dump manifest |
 
-Payload сериализует результат `loads` обычным `pickle.dumps(..., protocol=2)` (его
-читают и Python 2, и Python 3) и пишет стандартный RPC2-контейнер со слотом 1, без
-MD5-хвоста. Если в AST есть объекты классов самой игры (`store.*`, например у
-пользовательских стейтментов), они попадут в pickle по имени — офлайн `SafeUnpickler`
-превращает их в инертные заглушки.
+The payload serializes the result of `loads` with plain `pickle.dumps(..., protocol=2)`
+(readable by both Python 2 and Python 3) and writes a standard RPC2 container with slot 1
+and no MD5 trailer. If the AST contains objects of the game's own classes (`store.*`, e.g.
+in user-defined statements), they end up in the pickle by name — the offline
+`SafeUnpickler` turns them into inert stubs.
