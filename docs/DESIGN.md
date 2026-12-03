@@ -527,14 +527,14 @@ already decrypted.
 ```
 rpa2src                                   the game (its process, its Python)
 ───────                                   ──────────────────────────────────
-1. offline analysis: what couldn't be read
+1. offline analysis: what to ask for ──► <dump>/request.json
 2. generates the injector ──────────────► game/zzz_rpa2src_inject.rpy
 3. launches the game ───────────────────► init phase: the game's loaders and patches
-                                          init <highest priority>: payload
+                                          init 999 python: payload
                                             ├ scripts: read_rpyc_data → loads → dumps
                                             ├ files:   renpy.loader.load(name) → stream
                                             ├ manifest.json, progress.ndjson
-                                            └ DONE → renpy.quit()
+                                            └ DONE → os._exit(0)
 4. shows progress, waits for DONE ◄─────────┘
 5. removes the injector and the .rpyc the game created
 6. DumpSource in the VFS → a regular convert
@@ -548,19 +548,23 @@ details in [FORMATS.md §7](FORMATS.md#7-what-is-available-inside-a-running-game
   via `renpy.loader.load`, from disk directly. The slot is read with
   `renpy.game.script.read_rpyc_data` and unpickled with `renpy.script.loads`. If the game
   has replaced any of these functions, the game's versions are called — that's the whole
-  point. The result is re-serialized with plain pickle (protocol 2) and written as a
-  standard RPC2 container, which the regular offline decompiler then processes with the
-  same `SafeUnpickler`.
-- **Fallback: AST from memory.** If there are no compiled files (the game loads scripts
-  from its own source), `renpy.game.script.namemap` is captured. There's no full
-  per-file statement list after loading — the engine discards `all_stmts` to save memory
-  — so the order is reconstructed from `filename`/`linenumber`, and the result is marked
-  best-effort (`INJ020`).
-- **Files.** For the logical paths from the list rpa2src embeds into the injector, the
-  payload reads `renpy.loader.load(name)` — through the game's whole `file_open_callbacks`
-  chain — and streams them into the dump. By default (`--inject-what auto`) that's only
-  what couldn't be read offline or looks encrypted (the signature doesn't match the
-  extension). No point duplicating gigabytes that extract fine anyway.
+  point. The result is re-serialized with the engine's own pickler
+  (`renpy.compat.pickle.dumps`; protocol 2 on Ren'Py 7, whose module is plain cPickle) and
+  written as a standard RPC2 container, which the regular offline decompiler then
+  processes with the same `SafeUnpickler`.
+- **Fallback: AST from memory** (planned, not in v1). If there are no compiled files (the
+  game loads scripts from its own source), `renpy.game.script.namemap` could be captured.
+  There's no full per-file statement list after loading — the engine discards
+  `all_stmts` to save memory — so the order would be reconstructed from
+  `filename`/`linenumber`, and the result marked best-effort (`INJ020`).
+- **Files.** For the names in `request.json` (written by rpa2src into the dump folder
+  before the launch), the payload reads `renpy.loader.load(name)` — through the game's
+  whole `file_open_callbacks` chain — and streams them into the dump. By default
+  (`--inject-what auto`) that's what looks encrypted offline (the signature doesn't match
+  the extension) plus every file the game sees that the offline pass didn't
+  (`renpy.loader.listdirfiles()` minus the known list). No point duplicating gigabytes
+  that extract fine anyway. `--inject-what all` takes everything, `scripts` nothing but
+  `--inject-include`.
 - **Reporting.** `manifest.json` (Ren'Py version from `renpy.version_only`, Python
   version, what was captured, errors) and `progress.ndjson`, which the CLI reads and shows
   as progress.
@@ -568,15 +572,19 @@ details in [FORMATS.md §7](FORMATS.md#7-what-is-available-inside-a-running-game
 **Properties.**
 
 - **One-shot.** The payload does nothing if `DONE` already exists. rpa2src removes the
-  injector and the `.rpyc` the game created in a `finally` block, including on Ctrl+C;
-  everything it added to the game folder is recorded in a journal and removed from it.
-  `rpa2src inject --remove` cleans up manually.
-- **Minimal side effects.** The game closes before the splash screen and the main menu,
-  so no saves are created. As with any launch, Ren'Py overwrites `log.txt`, updates
-  `cache/` and may update `persistent` — the warning says so.
-- **If the game crashes.** The process exits without `DONE`, or `--inject-timeout`
-  (300 s by default) expires → `INJ010`, and rpa2src shows the contents of the
-  `traceback.txt` Ren'Py writes.
+  injector and the `.rpyc` the game created in a `finally` block, including on Ctrl+C.
+  `rpa2src inject --remove` cleans up manually after a hard kill.
+- **Minimal side effects.** The game closes (`os._exit`) right after the payload, before
+  the splash screen and the main menu, so no saves or persistent data are written. The
+  launch gets a temporary `HOME`/`APPDATA` inside the dump and no Steam. Before the launch
+  rpa2src snapshots what the engine may write into the game folder (`log.txt`,
+  `traceback.txt`, `errors.txt`, `game/cache/`, `game/saves/`) and restores it afterwards.
+  The game runs headless (SDL dummy drivers) unless `--show-window`.
+- **If the game crashes.** The process exits without `DONE` → `INJ010`, and rpa2src
+  shows the `traceback.txt` Ren'Py wrote (or the game's console output, kept in the dump's
+  `.rpa2src/game-output.txt`); `--inject-timeout` (300 s by default) expires → `INJ011`,
+  the game is killed; the payload itself fails → `INJ012` with its traceback. All exit
+  with code 5.
 - **Compatibility.** The payload code is the common subset of Python 2.7 and 3 (no
   f-strings or annotations) and relies only on APIs present in all supported versions
   (6.18+); differences are handled with `getattr` and fallbacks.
@@ -589,9 +597,11 @@ details in [FORMATS.md §7](FORMATS.md#7-what-is-available-inside-a-running-game
   the game folder isn't littered. The standalone `inject` command writes to
   `<input>-dump` next to the game by default; `convert` picks such a dump up by itself
   (or via `--dump DIR`).
-- **`DumpSource` priority.** `fill` (default): the dump is used only for what offline
-  didn't get or got as "garbage". `override`: data from the game wins over everything. In
-  the manifest such files have `origin.source = "dump"`.
+- **`DumpSource` priority** (`--dump-mode`). `fill` (default): a script from the dump
+  replaces the offline one only if the offline one could not be read (`INJ031`); a file
+  only if its offline bytes don't match the extension; files only the dump has are
+  added. `override`: data from the game wins over everything. In the manifest such files
+  have `origin.source = "dump"`.
 
 ⚠ This **runs the game** with the user's full privileges — the same as happens when
 playing it. rpa2src warns, shows the injector's path (it can be read), asks for
@@ -672,7 +682,7 @@ internal until 1.0.
 | Hanging on a pathological file | worker process with a timeout |
 | Leaking player data | `saves/`, `log.txt`, `traceback.txt`, `persistent` are not copied; `--reproducible` removes absolute paths from the manifest |
 | Executing game code | only in `verify` and injection mode (explicit flag + confirmation) and in explicitly installed plugins |
-| Injection mode modifies the game folder | the injector is readable and one-shot; everything added is journaled and removed in `finally`; with `convert --inject` the dump goes into the project, not the game |
+| Injection mode modifies the game folder | the injector is readable and one-shot; everything it adds is removed and what the engine writes is restored in `finally`; with `convert --inject` the dump goes into the project, not the game |
 | Dump data forged by the game | the dump goes through the same `SafeUnpickler`, `SafePath` and limits as archives |
 
 All format parsers are fuzzed ([§7](#7-testing)).
@@ -758,7 +768,7 @@ rpa2src/
 │   ├── deobf/                 archive.py, rpyc.py
 │   ├── pipeline/              plan.py, jobs.py, runner.py, journal.py
 │   ├── project/               assemble.py, manifest.py, gitignore.py, report/{md,html}.py
-│   ├── inject/                payload.rpy (template, py2/py3), generate.py, launch.py, journal.py
+│   ├── inject/                payload.rpy (template, py2/py3), run.py (plan, launch, cleanup)
 │   └── verify/                sdk.py, compile.py, astdiff.py
 ├── tests/                     unit/, golden/, fuzz/, e2e/, conftest.py
 ├── docs/                      DESIGN.md, CLI.md, FORMATS.md, diagnostics.md

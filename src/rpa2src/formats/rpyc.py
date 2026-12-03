@@ -11,7 +11,7 @@ import struct
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from rpa2src.errors import FormatError
+from rpa2src.errors import FormatError, LimitExceeded
 from rpa2src.formats import zlibsafe
 
 RPYC2_HEADER = b"RENPY RPC2"
@@ -32,7 +32,18 @@ class RpycContainer:
         """Decompressed pickle bytes of ``slot``."""
         if slot not in self.slots:
             raise FormatError(f"rpyc slot {slot} not present", code="RPYC020")
-        return zlibsafe.decompress(self.slots[slot], limit)
+        try:
+            return zlibsafe.decompress(self.slots[slot], limit)
+        except LimitExceeded:
+            raise
+        except FormatError as e:
+            hint = "the game may obfuscate its scripts: try --try-harder, or --inject"
+            if self.legacy:
+                head = self.slots[slot][:10]
+                raise FormatError(f"not a compiled Ren'Py script (header {head!r})",
+                                  code="RPYC010", hint=hint) from e
+            raise FormatError(f"rpyc slot {slot} is not zlib data ({e})", code="RPYC011",
+                              hint=hint) from e
 
     def first_pickle(
         self, prefer: Iterable[int] = (1, 2), limit: int = zlibsafe.DEFAULT_LIMIT

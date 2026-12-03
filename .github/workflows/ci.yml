@@ -23,7 +23,8 @@ jobs:
       - run: python -m pytest
 
   golden:
-    # Decompile → recompile with real Ren'Py SDKs → identical ASTs (DESIGN §7, M4).
+    # Decompile → recompile with real Ren'Py SDKs → identical ASTs (DESIGN §7, M4),
+    # and injection mode against the real engine (M6).
     name: golden (Ren'Py ${{ matrix.renpy }})
     strategy:
       fail-fast: false
@@ -52,8 +53,9 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write(f"RPA2SRC_TEST_SDK={sdk.root}\n")
           PY
-      - name: Round-trip and verify with the real SDK
+      - name: Round-trip, verify and inject with the real SDK
         run: >
           python -m pytest -v -rs
           tests/decompile/test_decompile_roundtrip.py
           tests/unit/test_verify.py::test_verify_real_sdk
+          tests/inject/test_inject_sdk.py

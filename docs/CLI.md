@@ -135,11 +135,12 @@ rpa2src convert <input> [-o DIR] [options] [selectors]
 | `--script-version {keep,drop}` | `keep` | `script_version.txt` turns on the engine's compatibility mode |
 | `--renpy-version VER` | auto | override the detected version and profile |
 | `--try-harder` | | anti-obfuscation heuristics (slower) |
-| `--inject` | | if something couldn't be read offline, capture a dump by launching the game (like `inject`; the dump goes to `.rpa2src/dump/`) |
-| `--inject-what`, `--inject-timeout`, `--no-launch`, `--yes` | | see `inject` |
+| `--inject` | | first launch the game once and capture a dump (like `inject`; the dump goes to `.rpa2src/dump/`, which `.gitignore` excludes). Asks for confirmation; not combinable with `--dump`; `--dry-run` never launches |
+| `--inject-what`, `--inject-include`, `--inject-timeout`, `--inject-show-window` | | `inject`'s `--what`, `--include`, `--timeout`, `--show-window` |
+| `--yes` | | don't ask before launching the game |
 | `--dump DIR` | `<input>-dump`, if present | use an existing dump |
-| `--no-dump` | | don't use a dump even if one is found |
-| `--dump-priority {fill,override}` | `fill` | `fill` — use the dump only for what offline didn't get or got as "garbage"; `override` — data from the game wins over everything |
+| `--no-dump` | | don't use a dump even if one is found next to the game |
+| `--dump-mode {fill,override}` | `fill` | `fill` — the dump replaces only scripts that couldn't be read offline and files whose bytes look encrypted, and adds files offline didn't see; `override` — everything in the dump wins |
 | `--init-offset {auto,on,off}` | `auto` | see `decompile` |
 | `--sl-displayable NAME=SPEC` | | see `decompile`; repeatable |
 | `--line-layout {preserve,compact}` | `preserve` | see `decompile` |
@@ -244,8 +245,9 @@ can be compared with `diff`.
 ### inject
 
 ```
-rpa2src inject <input> [-o DIR] [--what {auto,scripts,all}] [--include GLOB]...
-               [--timeout SEC] [--no-launch] [--yes] [--if-exists ...]
+rpa2src inject <input> [-o DIR] [--what {auto,scripts,all}] [--include NAME]...
+               [--timeout SEC] [--show-window] [--no-launch] [--yes]
+               [--if-exists {fail,overwrite}]
 rpa2src inject <input> --remove
 ```
 
@@ -258,14 +260,23 @@ own scripts and files, closes it and cleans up. The result is a dump folder that
 |---|---|---|
 | `-o, --output DIR` | `<input>-dump` next to the input | where to write the dump |
 | `--what {auto,scripts,all}` | `auto` | `auto` — scripts + files that couldn't be read offline or look encrypted; `scripts` — scripts only; `all` — everything the game sees (may take as much space as the game itself) |
-| `--include GLOB` | | add files to the capture list (repeatable) |
+| `--include NAME` | | add a file (its name inside `game/`) to the capture list (repeatable) |
 | `--timeout SEC` | `300` | how long to wait for the dump; then the game is closed, exit code 5 |
+| `--show-window` | | let the game open its window and play sound (default: headless, SDL dummy drivers) |
+| `--if-exists {fail,overwrite}` | `fail` | what to do if the dump folder exists |
 | `--no-launch` | | only install the injector; the user launches the game (Steam, Wine, a custom launcher) while rpa2src waits and shows progress |
 | `--yes` | | don't ask for confirmation before launching |
-| `--remove` | | remove the injector and everything rpa2src added to the game folder, using the journal (if a previous run was cut off) |
+| `--remove` | | remove a leftover injector (`zzz_rpa2src_inject.rpy` and the `.rpyc` the game compiled from it), e.g. after a power cut |
 
 Works on PC (Windows, Linux) and macOS. Android and web are not supported. If the game
 folder isn't writable, it fails with a hint to copy the game elsewhere.
+
+The launch is kept away from the player's data: `HOME`/`APPDATA` point to a temporary
+folder inside the dump (so no persistent data or saves are touched), Steam is disabled, and
+whatever the engine writes into the game folder (`log.txt`, `traceback.txt`, `errors.txt`,
+new `game/cache/` and `game/saves/`) is restored or removed afterwards. The game's console
+output is kept in the dump's `.rpa2src/game-output.txt`. In `--json` mode the payload's
+progress arrives as `inject.stage`, `inject.item`, `inject.error` and `inject.done` events.
 
 ```
 $ rpa2src inject ~/Games/ProtectedVN-pc
@@ -351,7 +362,7 @@ Shows plugins, their extension points and where they were loaded from (entry poi
 | `2` | invalid arguments |
 | `3` | partial success: the project was assembled but has `fallback`/`failed` items; or warnings under `--strict` |
 | `4` | `verify`: differences found (or a script could not be recompiled) |
-| `5` | `inject`: the game produced no dump (crashed or timed out); the game's `traceback.txt` is shown |
+| `5` | `inject`, `convert --inject`: the game produced no dump (`INJ010` crashed, `INJ011` timed out, `INJ012` the injector failed); the game's `traceback.txt` is shown |
 | `130` | interrupted (Ctrl+C); the manifest is saved, continue with `--resume` |
 
 ## Output streams and JSON

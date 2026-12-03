@@ -63,6 +63,26 @@ class GameVFS:
     def __len__(self) -> int:
         return len(self._winners)
 
+    def prefer(self, entry: Entry) -> None:
+        """Make ``entry`` the winner for its path; the previous winner becomes shadowed."""
+        prev = self._winners.get(entry.key)
+        self._winners[entry.key] = entry
+        if prev is not None and prev is not entry:
+            self.shadowed.append(Shadow(prev, entry))
+
+    def apply_dump(self, entries: Iterable[Entry], *, override: bool = False
+                   ) -> dict[str, Entry]:
+        """Add a dump: new paths always; existing ones only with ``override``.
+
+        Returns the dump's entries by key, so callers can prefer them per file.
+        """
+        dump: dict[str, Entry] = {}
+        for e in entries:
+            dump[e.key] = e
+            if override or e.key not in self._winners:
+                self.prefer(e)
+        return dump
+
     def _add(self, entries: Iterable[Entry]) -> None:
         for e in entries:
             prev = self._winners.get(e.key)

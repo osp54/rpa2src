@@ -35,8 +35,9 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | IN030 | error | malformed `--sl-displayable` value |
 | IN031 | error | decompiling a whole game needs `-o` |
 | IN032 | error | `--stdout` needs exactly one script |
-| IN040 | error | `verify` runs game code and needs confirmation (`--yes`) |
+| IN040 | error | `verify`, `inject` and `convert --inject` run game code and need confirmation (`--yes`), or the confirmation was declined |
 | IN041 | error | malformed Ren'Py version (expected `X.Y.Z`) |
+| IN042 | error | `--inject` and `--dump` cannot be combined |
 | IN050 | error | not a project made by `rpa2src convert` (no manifest) |
 | IN051 | error | `verify` cannot find the original game; pass `--against` |
 
@@ -70,7 +71,8 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | ARC010 | error | a `.rpa` with an unknown header: probably a custom format; try `--inject` |
 | ARC020 | warning | a member name is not UTF-8 and was decoded as latin-1 |
 | ARC030 | error | a member could not be extracted |
-| ARC040 | warning | the game installs a custom loader; files it decrypts at runtime may be unreadable offline |
+| ARC040 | warning/info | the game installs a custom loader; files it decrypts at runtime may be unreadable offline (info when a dump is used) |
+| ARC041 | warning | files whose bytes do not match their extension (encrypted?) were copied as they are; per file in the manifest, aggregated in the summary |
 
 ## VFS — file system
 
@@ -86,6 +88,8 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 |---|---|---|
 | RPYC001 | error | truncated slot table |
 | RPYC002 | error | a slot points outside the file |
+| RPYC010 | error | not a compiled Ren'Py script: the header is unknown and the data is not zlib (obfuscated? try `--inject`) |
+| RPYC011 | error | a slot's data is not zlib (obfuscated? try `--inject`) |
 | RPYC020 | info/error | slot 1 is missing (slot 2 used instead), or no usable slot |
 | RPYC021 | info | legacy RPYC v1 container (whole-file zlib) |
 | RPYC022 | info | Python 2 pickle (Ren'Py 7 or older) |
@@ -124,6 +128,22 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 |---|---|---|
 | PRJ005 | warning | two files map to the same output path (extract); the second is skipped |
 | PRJ010 | info | a shipped `.rpy` does not match its `.rpyc`; the decompiled version is used and the shipped one kept in `.rpa2src/stale-sources/` |
+
+## INJ — injection mode
+
+| Code | Level | Meaning |
+|---|---|---|
+| INJ001 | error | the game folder is not writable; copy the game and run on the copy |
+| INJ002 | error | no way to launch this game on this system was found; use `--no-launch` |
+| INJ003 | error | the game's Linux binary is not executable (unpacked without permissions) |
+| INJ010 | error | the game exited without producing a dump; its `traceback.txt` or output follows (exit code 5) |
+| INJ011 | error | no dump within `--timeout`; the game was closed (exit code 5) |
+| INJ012 | error | the injector failed inside the game; its traceback follows (exit code 5) |
+| INJ021 | warning | the game could not hand over one script or file; the payload's error follows |
+| INJ030 | info | a dump is used: made by `--inject`, or found next to the game (`--no-dump` ignores it) |
+| INJ031 | info | a script unreadable offline was replaced by the game's own copy from the dump |
+| INJ032 | info | `--dry-run`: the game is not launched |
+| INJ040 | error | `--dump` does not point to a finished dump (no `DONE` or `manifest.json`) |
 
 ## SEC — security
 
