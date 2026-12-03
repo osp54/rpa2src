@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -131,3 +132,37 @@ def test_log_file(real_game: Path, tmp_path: Path, capsys: pytest.CaptureFixture
     code, _, err = run(capsys, "--log-file", str(tmp_path / "missing" / "x.log"), "plugins")
     assert code == 1 and "IN025" in err
     shutil.rmtree(out_dir)
+
+
+def test_drag_and_drop_asks_when_the_output_exists(
+        game_root: Path, capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    out = game_root.parent / f"{game_root.name}-src"
+    assert run(capsys, str(game_root))[0] in (0, 3)  # `rpa2src <path>` = convert
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    answers = iter(["x", "o"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    code, _, err = run(capsys, str(game_root))
+    assert code in (0, 3) and "IN022" in err
+    assert (out / ".rpa2src" / "manifest.json").exists()
+    monkeypatch.setattr("builtins.input", lambda prompt="": "c")
+    code, _, err = run(capsys, str(game_root))
+    assert code == 1 and "cancelled" in err
+    # an explicit command never asks
+    code, _, err = run(capsys, "convert", str(game_root))
+    assert code == 1 and "IN022" in err and "cancelled" not in err
+
+
+def test_pause_when_owning_the_console(monkeypatch: pytest.MonkeyPatch,
+                                       capsys: pytest.CaptureFixture[str]) -> None:
+    import rpa2src.cli.main as cli
+
+    if sys.platform != "win32":
+        assert cli.owns_console() is False
+    asked = []
+    monkeypatch.setattr(cli, "owns_console", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt="": asked.append(prompt) or "")
+    monkeypatch.setattr("sys.argv", ["rpa2src", "--version"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert asked and "Press Enter" in asked[0]

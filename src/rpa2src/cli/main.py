@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import sys
 import traceback
@@ -102,6 +103,29 @@ def _route_default(argv: list[str]) -> tuple[list[str], str | None]:
     return argv, None
 
 
+def _run_command(args: argparse.Namespace, ctx: Context) -> int:
+    try:
+        return int(args._run(args, ctx))
+    except Rpa2SrcError as e:
+        # drag and drop: the output exists; ask instead of failing (CLI.md)
+        if not (e.code == "IN022" and args._dropped and args.if_exists == "fail"
+                and sys.stdin.isatty() and not ctx.console.json_mode):
+            raise
+        ctx.console.error(f"{e.code} {e}")
+        while True:
+            try:
+                answer = input("[R]esume / [O]verwrite / [C]ancel? ").strip().lower()
+            except EOFError:
+                answer = "c"
+            if answer in ("r", "resume", "o", "overwrite", "c", "cancel", ""):
+                break
+        if answer in ("c", "cancel", ""):
+            ctx.console.message("cancelled")
+            return EXIT_ERROR
+        args.if_exists = "resume" if answer.startswith("r") else "overwrite"
+        return int(args._run(args, ctx))
+
+
 def _load_plugins(args: argparse.Namespace, console: Console) -> None:
     from rpa2src import plugins
 
@@ -112,11 +136,44 @@ def _load_plugins(args: argparse.Namespace, console: Console) -> None:
         console.message(console.yellow("warning: ") + f"PLG002 {w}")
 
 
+def owns_console() -> bool:
+    """True when the program got its own console window (Windows: started by double click
+    or drag and drop), which closes as soon as the program ends."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        processes = (ctypes.c_uint * 2)()
+        kernel32 = getattr(ctypes, "windll").kernel32  # noqa: B009 (Windows only)
+        count = kernel32.GetConsoleProcessList(processes, 2)
+        return int(count) == 1
+    except Exception:
+        return False
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    pause = argv is None and owns_console()
+    try:
+        return _main(argv)
+    finally:
+        if pause:
+            _pause()
+
+
+def _pause() -> None:
+    with contextlib.suppress(EOFError, KeyboardInterrupt):
+        input("\nPress Enter to close")
+
+
+def _main(argv: Sequence[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    args_list, _ = _route_default(args_list)
+    routed, _ = _route_default(args_list)
+    dropped = routed != args_list  # `rpa2src <path>`: drag and drop onto the binary
+    args_list = routed
     args = parser.parse_args(args_list)
+    args._dropped = dropped
     try:
         cfg_path = config.config_path(args_list)
         if cfg_path is not None:
@@ -157,7 +214,7 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace, args_list: l
     ctx = Context(console, getattr(args, "jobs", None) or _default_jobs())
     try:
         _load_plugins(args, console)
-        code = int(args._run(args, ctx))
+        code = _run_command(args, ctx)
     except Rpa2SrcError as e:
         console.error(f"{e.code} {e}", getattr(e, "hint", None))
         code = EXIT_NO_DUMP if e.code in _NO_DUMP_CODES else EXIT_ERROR
