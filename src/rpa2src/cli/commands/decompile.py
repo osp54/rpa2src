@@ -25,10 +25,13 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--stdout", action="store_true", help="write a single result to stdout")
     p.add_argument("--translate", metavar="LANG",
                    help="substitute dialogue with the translation from tl/LANG")
+    p.add_argument("--renpy-version", metavar="X.Y.Z",
+                   help="the Ren'Py the output is for (default: detected from a game input)")
     add_decompile_options(p)
 
 
-def _collect(inputs: list[str], output: Path | None, try_harder: bool = False
+def _collect(inputs: list[str], output: Path | None, try_harder: bool = False,
+             versions: list[tuple[int, int, int]] | None = None,
              ) -> list[tuple[str, bytes, Path | None]]:
     """(display name, data, default target) for every compiled script to decompile."""
     items: list[tuple[str, bytes, Path | None]] = []
@@ -43,6 +46,8 @@ def _collect(inputs: list[str], output: Path | None, try_harder: bool = False
                 items += [(str(q), q.read_bytes(), q.with_suffix(q.suffix[:-1])) for q in files]
                 continue
         game = api.open_game(p, try_harder=try_harder)
+        if versions is not None and game.renpy.version is not None:
+            versions.append(game.renpy.version)
         if output is None:
             raise InputError("decompiling a whole game needs -o DIR", code="IN031")
         for e in game.vfs.walk():
@@ -80,10 +85,17 @@ def _prescan(items: list[tuple[str, bytes, Path | None]], extra: list[bytes],
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
     c = ctx.console
-    items = _collect(args.inputs, args.output, args.try_harder)
+    detected: list[tuple[int, int, int]] = []
+    items = _collect(args.inputs, args.output, args.try_harder, detected)
     if args.stdout and len(items) != 1:
         raise InputError("--stdout needs exactly one script", code="IN032")
     opts = decompile_options(args)
+    if args.renpy_version:
+        from rpa2src.verify.sdk import parse_version
+
+        opts["renpy_version"] = parse_version(args.renpy_version)
+    elif detected:
+        opts["renpy_version"] = min(detected)
     explicit = dict(opts.get("sl_custom_names") or {})
     extra = _siblings(args.inputs, {name for name, _, _ in items})
     opts["sl_custom_names"] = {**_prescan(items, extra, opts), **explicit}

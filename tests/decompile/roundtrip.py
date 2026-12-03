@@ -141,6 +141,9 @@ def roundtrip(
     game.mkdir(parents=True, exist_ok=True)
 
     options = with_scanned_sl_names(cases, options)
+    if options.renpy_version is None and version_tuple(sdk_version(sdk)):
+        # the output is for this SDK: no syntax it predates (e.g. `init offset` < 6.99.10)
+        options = dataclasses.replace(options, renpy_version=version_tuple(sdk_version(sdk)))
     results: dict[str, RoundTripResult] = {}
     originals: dict[str, str] = {}
     for name, data in sorted(cases.items()):

@@ -128,11 +128,13 @@ In brief; byte layouts and references to engine code are in [FORMATS.md](FORMATS
 |---|---|---|
 | 8.x | 3 | Tier 1 |
 | 7.x | 2.7 | Tier 1 |
-| 6.18 – 6.99 | 2.7 | Tier 2 (best effort, SL1 screens) |
+| 6.18 – 6.99 | 2.7 | Tier 2: round-trip, `verify` and injection tested with the 6.18.3 and 6.99.14 SDKs in CI; SL1 screens (`screen 1 …`, only with an explicit language number) not yet |
 | < 6.18 | 2 | **not supported** (decided): `inspect` shows the version, `convert` stops with `VER010` and points to unrpyc's `legacy` branch |
 
 The version is needed to pick a **profile**: the set of fake AST classes, `init offset`
-rules, SL1 or SL2, string encoding in py2 pickles, archive discovery rules.
+rules, SL1 or SL2, string encoding in py2 pickles, archive discovery rules. What the
+decompiler writes must also compile on that engine: `init offset` (6.99.10+) is only
+reconstructed for games made with an engine that has it.
 
 ---
 
@@ -600,7 +602,13 @@ details in [FORMATS.md §7](FORMATS.md#7-what-is-available-inside-a-running-game
   with code 5.
 - **Compatibility.** The payload code is the common subset of Python 2.7 and 3 (no
   f-strings or annotations) and relies only on APIs present in all supported versions
-  (6.18+); differences are handled with `getattr` and fallbacks.
+  (6.18+); differences are handled with `getattr` and fallbacks: engines before the RPC2
+  container (6.18 – 6.99.x) have no `read_rpyc_data`, so the payload calls the engine's
+  `Script.load_file`, which reads and unpickles a compiled file in one go (and through
+  the game's patches of it); `renpy.compat.pickle` is plain cPickle before Ren'Py 8, so
+  protocol 2 is passed explicitly; 6.18 runs `python hide:` with separate locals, so the
+  payload's helpers import what they use themselves. Tested end to end with the 6.18.3,
+  6.99.14, 7.4.11, 8.3.7 and 8.6.2 SDKs.
 - **Where it works.** PC (Windows, Linux) and macOS: rpa2src finds the executable itself
   (`<Name>.exe`, `<Name>.sh`, `<Name>.app/Contents/MacOS/<Name>`) and launches the game
   from its root. Not Android or web: that would require rebuilding the APK or the page,

@@ -41,19 +41,35 @@ python early:
     import os as _os
     import renpy.script as _rs
 
-    _p_orig_read = _rs.Script.read_rpyc_data
-
     def _p_xor(data):
         return bytes(bytearray(b ^ 0x5A for b in bytearray(data)))
 
-    def _p_read(self, f, slot):
-        head = f.read(8)
-        f.seek(0)
-        if head == b"PROTECT1":
-            return _p_orig_read(self, _io.BytesIO(_p_xor(f.read()[8:])), slot)
-        return _p_orig_read(self, f, slot)
+    if hasattr(_rs.Script, "read_rpyc_data"):
+        _p_orig_read = _rs.Script.read_rpyc_data
 
-    _rs.Script.read_rpyc_data = _p_read
+        def _p_read(self, f, slot):
+            head = f.read(8)
+            f.seek(0)
+            if head == b"PROTECT1":
+                return _p_orig_read(self, _io.BytesIO(_p_xor(f.read()[8:])), slot)
+            return _p_orig_read(self, f, slot)
+
+        _rs.Script.read_rpyc_data = _p_read
+    else:
+        # Ren'Py 6.18: no RPC2 container; compiled files are read by load_file
+        import zlib as _zlib
+        _p_orig_load_file = _rs.Script.load_file
+
+        def _p_load_file(self, dir, fn):
+            if fn.endswith(".rpyc"):
+                f = renpy.loader.load(fn)
+                data = f.read()
+                f.close()
+                if data[:8] == b"PROTECT1":
+                    return _rs.loads(_zlib.decompress(_p_xor(data[8:])))
+            return _p_orig_load_file(self, dir, fn)
+
+        _rs.Script.load_file = _p_load_file
 
     def _p_open(name):
         path = _os.path.join(config.gamedir, name)

@@ -328,6 +328,8 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
             hint="pass --renpy-version if you know it"))
 
     dec_opts = dict(opts.decompile)
+    if game.renpy.version is not None:
+        dec_opts.setdefault("renpy_version", game.renpy.version)
     plan = make_plan(vfs, opts)
 
     # -- Scan --------------------------------------------------------------------------

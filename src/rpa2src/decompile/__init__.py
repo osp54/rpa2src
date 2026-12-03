@@ -41,7 +41,8 @@ __all__ = [
 
 @dataclass
 class DecompileOptions:
-    #: "on" = unrpyc's default init-offset heuristic, "auto" = same as "on" for now
+    #: "on" = unrpyc's init-offset heuristic; "auto" = "on" unless ``renpy_version`` is
+    #: older than 6.99.10, which has no ``init offset`` statement
     init_offset: Literal["auto", "on", "off"] = "auto"
     #: displayable name -> (statement name, children "0" / "1" / "many")
     sl_custom_names: dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -53,6 +54,13 @@ class DecompileOptions:
     #: replace forbidden pickle globals by inert stubs and emit placeholders for unknown
     #: nodes / guess unknown screen displayables instead of failing
     permissive: bool = False
+    #: the engine that will compile the output (the game's version); gates syntax that
+    #: older engines do not have. None: assume a current engine
+    renpy_version: tuple[int, ...] | None = None
+
+
+#: first engine with the ``init offset`` statement
+INIT_OFFSET_SINCE = (6, 99, 10)
 
 
 @dataclass
@@ -154,7 +162,10 @@ def _normalize_sl_names(names: dict[str, tuple[str, Any]]) -> dict[str, tuple[st
 
 def _options(options: DecompileOptions, path: str | None) -> Options:
     return Options(
-        init_offset=options.init_offset != "off",
+        init_offset=options.init_offset == "on" or (
+            options.init_offset == "auto"
+            and (options.renpy_version is None
+                 or tuple(options.renpy_version) >= INIT_OFFSET_SINCE)),
         sl_custom_names=_normalize_sl_names(options.sl_custom_names),
         compact=options.line_layout == "compact",
         permissive=options.permissive,

@@ -5,6 +5,8 @@ they were compiled from.
 
 | Directory     | Compiled by                         | Contents |
 |---------------|-------------------------------------|----------|
+| `6.18.3/`     | Ren'Py 6.18.3 SDK (Python 2)        | own corpus, 6.18 dialect (see below) |
+| `6.99.14.3/`  | Ren'Py 6.99.14.3 SDK (Python 2)     | own corpus without the say `id` clause |
 | `7.4.11/`     | Ren'Py 7.4.11 SDK (Python 2)        | own corpus |
 | `8.3.7/`      | Ren'Py 8.3.7 SDK                    | own corpus + `eight.rpy` |
 | `8.6.2/`      | Ren'Py 8.6.2 SDK                    | own corpus + `eight.rpy`, no `testcases.rpy` |
@@ -30,6 +32,14 @@ they were compiled from.
   `camera:`, `show layer ... at transform:`, SL `at transform:` block.
 - `tl/french/*.rpy`: generated with `renpy.sh <project> translate french`, with two strings
   translated; `tl/french/common.rpy` was dropped to keep the fixtures small.
+
+6.18 dialect: Ren'Py 6.18 has no `init offset`, `default`, local labels, `transclude`,
+`style_suffix`, `padding`, `register_sl_displayable` or test language, and `define
+config.x` would create a store named `config`; `options.rpy`, `screens.rpy` and
+`script.rpy` use the 6.18 equivalents (explicit `init` priorities, `init python`
+assignments, a namespaced `define corpus.alt_name`), and `00meter.rpy` and
+`testcases.rpy` are left out. 6.18 also predates the RPC2 container: its `.rpyc` files
+are a single zlib stream (RPYC021).
 
 ## Rebuilding
 

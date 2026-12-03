@@ -6,7 +6,7 @@ Ren'Py version noise are skipped. The walk yields ``(path, leaf)`` pairs, so a d
 is reported as a path such as ``stmts[42].block[3].what``.
 
 - ``identical``: equal, line numbers included;
-- ``equivalent``: equal once line numbers are ignored;
+- ``equivalent``: equal once line numbers and analysis caches are ignored;
 - ``differs``: something else differs; the first difference is reported.
 """
 
@@ -20,8 +20,10 @@ from typing import Any, Literal
 
 Verdict = Literal["identical", "equivalent", "differs"]
 
-# Attributes that only carry source positions.
-_LINE_KEYS = frozenset({"linenumber", "location", "loc", "lineno", "line", "col_offset"})
+# Attributes that only carry source positions, and caches the engine fills in when it
+# analyses screens (old SDKs shipped .rpyc files with SLNode.constant pickled in).
+_LINE_KEYS = frozenset({"linenumber", "location", "loc", "lineno", "line", "col_offset",
+                        "constant"})
 
 
 @dataclass(frozen=True)
