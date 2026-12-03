@@ -214,16 +214,17 @@ class SL2Decompiler(DecompilerBase):
         # A use statement requires reconstructing the arguments it wants to pass
         self.indent()
         self.write("use ")
-        args = reconstruct_arginfo(ast.args)
 
         if isinstance(ast.target, PYEXPR_TYPES):
             self.write(f'expression {ast.target}')
-            if args:
+            if ast.args is not None:
                 self.write(" pass ")
         else:
             self.write(f'{ast.target}')
 
-        self.write(f'{args}')
+        # rpa2src: arguments spread over several lines keep their lines
+        self.write(reconstruct_arginfo(ast.args, self.linenumber,
+                                       self.indentation * (self.indent_level + 1)))
         if hasattr(ast, 'id') and ast.id is not None:
             self.write(f' id {ast.id}')
 

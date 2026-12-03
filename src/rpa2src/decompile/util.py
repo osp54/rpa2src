@@ -431,11 +431,36 @@ def reconstruct_paraminfo(paraminfo):
     return "".join(rv)
 
 
-def reconstruct_arginfo(arginfo):
+class _LineBreakingList(list):
+    """Accumulator for reconstruct_arginfo that can start an argument on a new line."""
+
+    def __init__(self, items, line, indent):
+        super().__init__(items)
+        self.line = line
+        self.indent = indent
+
+    def break_before(self, value):
+        """Called after the separator, before the argument (and its ``name=``)."""
+        target = getattr(value, "linenumber", None)
+        current = self.line + sum(str(item).count("\n") for item in self)
+        if isinstance(target, int) and target > current:
+            if self and self[-1] == ", ":
+                self[-1] = ","  # no trailing blank before the line break
+            self.append("\n" * (target - current) + self.indent)
+
+
+def reconstruct_arginfo(arginfo, line=None, indent=""):
+    """
+    rpa2src: with ``line`` (the output line the text starts on), arguments whose
+    expressions were on later source lines are moved there, as Ren'Py stores those line
+    numbers (e.g. for screen language ``use``).
+    """
     if arginfo is None:
         return ""
 
     rv = ["("]
+    if line is not None:
+        rv = _LineBreakingList(rv, line, indent)
     sep = First("", ", ")
 
     # ren'py 7.4 and below use arginfo.(arguments, extrapos, extrapw)
@@ -448,6 +473,8 @@ def reconstruct_arginfo(arginfo):
         doublestarred = getattr(arginfo, 'doublestarred_indexes', None) or ()
         for i, (name, val) in enumerate(arginfo.arguments):
             rv.append(sep())
+            if isinstance(rv, _LineBreakingList):
+                rv.break_before(val)
             if name is not None:
                 rv.append(f'{name}=')
             elif i in starred:
