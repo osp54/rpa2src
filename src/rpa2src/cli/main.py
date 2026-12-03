@@ -9,12 +9,12 @@ from collections.abc import Sequence
 from types import ModuleType
 
 from rpa2src import __version__
-from rpa2src.cli.commands import ast, cat, convert, decompile, extract, inspect, ls
+from rpa2src.cli.commands import ast, cat, convert, decompile, extract, inspect, ls, verify
 from rpa2src.cli.context import Context
 from rpa2src.cli.render import Console
 from rpa2src.errors import Rpa2SrcError
 
-COMMANDS: list[ModuleType] = [inspect, convert, extract, decompile, ls, cat, ast]
+COMMANDS: list[ModuleType] = [inspect, convert, extract, decompile, ls, cat, ast, verify]
 DEFAULT_COMMAND = "convert"
 
 EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_PARTIAL, EXIT_INTERRUPTED = 0, 1, 2, 3, 130

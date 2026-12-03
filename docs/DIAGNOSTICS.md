@@ -35,6 +35,10 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | IN030 | error | malformed `--sl-displayable` value |
 | IN031 | error | decompiling a whole game needs `-o` |
 | IN032 | error | `--stdout` needs exactly one script |
+| IN040 | error | `verify` runs game code and needs confirmation (`--yes`) |
+| IN041 | error | malformed Ren'Py version (expected `X.Y.Z`) |
+| IN050 | error | not a project made by `rpa2src convert` (no manifest) |
+| IN051 | error | `verify` cannot find the original game; pass `--against` |
 
 ## VER — version detection
 
@@ -42,6 +46,17 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 |---|---|---|
 | VER002 | warning | the Ren'Py version could not be determined reliably; pass `--renpy-version` |
 | VER010 | error | the game was made with Ren'Py older than 6.18, which is not supported |
+| VER020 | error | `--sdk` does not point to a Ren'Py SDK |
+| VER021 | error | the SDK could not be downloaded |
+| VER022 | error | the SDK download is unexpectedly large |
+| VER023 | error | the SDK archive has an unexpected layout or unsafe members |
+| VER024 | error | no Windows Python found in the SDK |
+| VER025 | warning | the SDK version differs from the game's Ren'Py version |
+| VER026 | error | the SDK is not cached and `--download` was not given, or the version is unknown |
+| VER027 | error | `verify`: the project has no decompiled scripts |
+| VER030 | error | the SDK could not be started |
+| VER031 | error | the SDK compile timed out (`--timeout`) |
+| VER032 | error | the SDK could not compile the project; its error message follows |
 
 ## ARC — archives and loaders
 

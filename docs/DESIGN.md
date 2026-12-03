@@ -499,8 +499,14 @@ The only way to prove that decompilation is accurate:
 2. compile the project with that SDK in a temporary copy;
 3. load both ASTs (original and new) with the same safe loader, normalize them (drop
    `linenumber`, `filename`, `name` and bookkeeping fields) and compare structurally;
-4. per file, report `identical`, `equivalent` or `differs` with the path to the first
-   difference, e.g. `stmts[42].block[3].what`.
+4. per file, report `identical` (equal including line numbers), `equivalent` (equal once
+   line numbers are ignored) or `differs` with the path to the first difference, e.g.
+   `stmts[42].block[3].what`.
+
+The originals come from `--against`, the input recorded in the manifest, or the compiled
+scripts kept in `old-game/`, so a project can be verified after the game is gone. The work
+copy hard-links large assets instead of copying them; the SDK runs headless with `HOME`
+pointed into the work copy, so it does not touch the user's Ren'Py data.
 
 ⚠ Compiling with the SDK executes the game's `init` code. `verify` warns about this and
 recommends running it in a sandbox or container. Regression tests are built on the same
