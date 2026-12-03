@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        renpy: ["7.4.11", "8.3.7", "8.6.2"]
+        renpy: ["6.18.3", "6.99.14", "7.4.11", "8.3.7", "8.6.2"]
     runs-on: ubuntu-latest
     env:
       RPA2SRC_CACHE_DIR: ${{ github.workspace }}/../rpa2src-cache

@@ -113,7 +113,8 @@ last 16 bytes  MD5 of the source (see below)
 
 ### RPYC v1 (legacy)
 
-The whole file is `zlib(pickle((data, stmts)))`, with no header and no slots.
+The whole file is `zlib(pickle((data, stmts)))`, with no header and no slots. Ren'Py 6.18
+writes this format (followed by the MD5 below); RPC2 replaced it during 6.99.
 
 ### The trailing MD5
 

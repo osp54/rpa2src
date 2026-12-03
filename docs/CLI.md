@@ -192,7 +192,7 @@ rpa2src extract <input | archive.rpa ...> [-o DIR] [--layout {merged,per-archive
 
 ```
 rpa2src decompile <file.rpyc | dir | input>... [-o DIR] [--if-exists ...]
-                  [--try-harder] [--init-offset {auto,on,off}]
+                  [--try-harder] [--init-offset {auto,on,off}] [--renpy-version X.Y.Z]
                   [--sl-displayable NAME=SPEC]... [--translate LANG]
                   [--line-layout {preserve,compact}] [--stdout]
 ```
@@ -200,8 +200,11 @@ rpa2src decompile <file.rpyc | dir | input>... [-o DIR] [--if-exists ...]
 - Without `-o`, each `.rpy` is written next to its `.rpyc` (like unrpyc). If a whole game
   is given, scripts are read straight from the archives and `-o` is required.
 - `--stdout` — for a single file: write to stdout.
-- `--init-offset`: `auto` reconstructs `init offset` heuristically; `off` writes an
-  explicit priority on every `init` (equivalent code, just noisier).
+- `--init-offset`: `auto` reconstructs `init offset` heuristically, unless the target
+  engine predates the statement (6.99.10); `on` always; `off` writes an explicit priority
+  on every `init` (equivalent code, just noisier).
+- `--renpy-version X.Y.Z`: the engine the output is for. Detected from a game input; for
+  loose `.rpyc` files the default is a current engine. `convert` uses the game's version.
 - `SPEC` for `--sl-displayable`: `NAME=DISPLAYABLE[-CHILDREN]`, where `CHILDREN` is `0`,
   `1` or `many` (default `many`); compatible with unrpyc's format. Usually unnecessary:
   the Scan stage finds `renpy.register_sl_displayable` calls by itself.

@@ -4,8 +4,9 @@
 # after the game's own init code has set up its loaders, this block runs once:
 #
 #   1. for every compiled script the game loads, it reads it the way the engine does
-#      (renpy.loader.load / read_rpyc_data / loads: the game's own versions if it
-#      replaced them) and writes it as a standard .rpyc into the dump folder;
+#      (renpy.loader.load / read_rpyc_data / loads, or load_file on Ren'Py before 6.99:
+#      the game's own versions if it replaced them) and writes it as a standard .rpyc
+#      into the dump folder;
 #   2. for the files listed in request.json, it reads them through renpy.loader.load
 #      (and so through the game's file_open_callback) and copies them into the dump;
 #   3. it writes manifest.json and DONE, and closes the game before the main menu.
@@ -19,15 +20,22 @@ init 999 python hide:
 
     import json as _json
     import os as _os
-    import struct as _struct
     import sys as _sys
-    import time as _time
     import traceback as _traceback
-    import zlib as _zlib
 
     _DUMP = _json.loads(@@DUMP_JSON@@)
 
     def _rpa2src_inject(dump):
+        # Imported again here: Ren'Py 6.18 runs `python hide:` with separate locals, so
+        # nested functions do not see the block's names.
+        import json as _json
+        import os as _os
+        import struct as _struct
+        import sys as _sys
+        import time as _time
+        import traceback as _traceback
+        import zlib as _zlib
+
         if _os.path.exists(_os.path.join(dump, "DONE")):
             return
         with open(_os.path.join(dump, "request.json"), "rb") as f:
@@ -81,9 +89,12 @@ init 999 python hide:
             table = _struct.pack("<III", 1, start, len(body)) + _struct.pack("<III", 0, 0, 0)
             return header + table + body
 
+        version = getattr(renpy, "version_only", None) or renpy.version()
+        if version.startswith("Ren'Py "):
+            version = version[len("Ren'Py "):]
         manifest = {
             "schema": "rpa2src.dump/1",
-            "renpy": getattr(renpy, "version_only", None) or renpy.version(),
+            "renpy": version,
             "python": _sys.version.split()[0],
             "scripts": [],
             "files": [],
@@ -102,23 +113,35 @@ init 999 python hide:
                  if not (d is not None and commondir and _os.path.normpath(d) == commondir)
                  and not fn.replace("\\", "/").split("/")[-1].startswith("zzz_rpa2src_")]
         event("stage", stage="scripts", total=len(pairs))
+        # Ren'Py before the RPC2 container (6.18-6.99.x) has no read_rpyc_data: its
+        # Script.load_file(dir, name) reads and unpickles a compiled file in one go.
+        read_rpyc = getattr(script, "read_rpyc_data", None)
         for i, (fn, d, ext) in enumerate(pairs):
             name = fn + ext
             try:
+                if d is not None and not _os.path.exists(_os.path.join(d, name)):
+                    continue
+                if read_rpyc is None:
+                    loaded = script.load_file(d, name)
+                    if not loaded or loaded[0] is None:
+                        raise Exception("the engine could not load it")
+                    payload = _dumps(tuple(loaded))
+                    with open(safe_join(_os.path.join(dump, "scripts"), name), "wb") as out:
+                        out.write(container(payload))
+                    manifest["scripts"].append({"name": name, "slot": 0})
+                    event("item", stage="scripts", name=name, done=i + 1)
+                    continue
                 if d is None:
                     f = load(name)
                 else:
-                    path = _os.path.join(d, name)
-                    if not _os.path.exists(path):
-                        continue
-                    f = open(path, "rb")
+                    f = open(_os.path.join(d, name), "rb")
                 try:
                     slot = 1
-                    data = script.read_rpyc_data(f, 1)
+                    data = read_rpyc(f, 1)
                     if data is None:
                         f.seek(0)
                         slot = 2
-                        data = script.read_rpyc_data(f, 2)
+                        data = read_rpyc(f, 2)
                 finally:
                     f.close()
                 if data is None:

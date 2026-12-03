@@ -246,3 +246,17 @@ def test_try_harder_reads_a_bare_zlib_pickle():
     script = load_rpyc(obfuscated, DecompileOptions(try_harder=True))
     assert "RPYC041" in [d.code for d in script.diagnostics]
     assert decompile(script).text == decompile(load_rpyc(original)).text
+
+
+def test_init_offset_only_for_engines_that_have_it() -> None:
+    from pathlib import Path
+
+    from rpa2src.decompile import DecompileOptions, decompile_rpyc
+
+    data = (Path(__file__).parent.parent / "data" / "rpyc" / "7.4.11" / "options.rpyc").read_bytes()
+    assert "init offset" in decompile_rpyc(data, DecompileOptions()).text
+    old = decompile_rpyc(data, DecompileOptions(renpy_version=(6, 18, 3))).text
+    assert "init offset" not in old
+    assert "init 1:" in old or "init 1 " in old
+    forced = decompile_rpyc(data, DecompileOptions(init_offset="on", renpy_version=(6, 18, 3)))
+    assert "init offset" in forced.text

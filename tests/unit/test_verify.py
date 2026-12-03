@@ -56,6 +56,8 @@ def test_compare_verdicts() -> None:
     say = _find(b, "Say")
     say.linenumber += 1
     assert compare(a, b).verdict == "equivalent"
+    say.constant = 2  # a screen-analysis cache old SDKs pickled into .rpyc files
+    assert compare(a, b).verdict == "equivalent"
 
     say.what = "changed"
     c = compare(a, b)
@@ -261,8 +263,10 @@ def _real_sdks() -> list[Path]:
 @pytest.mark.parametrize("sdk_path", _real_sdks(), ids=lambda p: p.name)
 def test_verify_real_sdk(sdk_path: Path, tmp_path: Path) -> None:
     sdk = open_sdk(sdk_path)
-    version = sdk.text
-    if not (DATA / version).is_dir():
-        pytest.skip(f"no fixtures compiled by Ren'Py {version}")
-    res = verify_project(_converted(tmp_path, version), sdk)
+    # fixture directories are named by the full version (6.99.14.3), the SDK says 6.99.14
+    found = [d.name for d in DATA.iterdir()
+             if d.is_dir() and (d.name == sdk.text or d.name.startswith(sdk.text + "."))]
+    if not found:
+        pytest.skip(f"no fixtures compiled by Ren'Py {sdk.text}")
+    res = verify_project(_converted(tmp_path, found[0]), sdk)
     assert res.ok, [f.to_json() for f in res.files if f.status != "identical"]
