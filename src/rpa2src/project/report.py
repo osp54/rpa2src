@@ -1,9 +1,9 @@
-"""Human-readable report written to .rpa2src/report.md."""
+"""The report in .rpa2src/: report.md (for people) or report.json (for tools)."""
 
 from __future__ import annotations
 
 from collections import Counter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rpa2src.diagnostics import Level
 
@@ -19,6 +19,45 @@ def _size(n: int) -> str:
             return f"{f:.0f} {unit}" if unit == "B" else f"{f:.1f} {unit}"
         f /= 1024
     return f"{f:.1f} TiB"
+
+
+_LABELS = {
+    ("written", "decompiled"): "Scripts decompiled",
+    ("written", "original-source"): "Original sources used (verified)",
+    ("written", "compiled"): "Compiled scripts kept (--scripts keep-rpyc)",
+    ("fallback", "compiled"): "Scripts kept as .rpyc (decompilation failed)",
+    ("written", "asset"): "Assets and other files",
+    ("failed", ""): "Failed",
+}
+
+
+def render_json(game: Game, result: ConvertResult, names: str) -> dict[str, Any]:
+    """The report's content as data (``--report json``); the manifest has every file."""
+    from rpa2src import plugins
+
+    rv = game.renpy
+    kinds = Counter((f["status"], f.get("kind", "")) for f in result.files)
+    return {
+        "schema": "rpa2src.report/1",
+        "title": game.title,
+        "input": {"path": str(game.input_path), "platform": game.platform},
+        "renpy": {"version": rv.text if rv.version else None, "python": rv.python,
+                  "confidence": str(rv.confidence),
+                  "evidence": [{"source": e.source, "value": e.value} for e in rv.evidence]},
+        "plugins": [p.to_json() for p in plugins.loaded()],
+        "status": result.status,
+        "counts": {
+            **{f"{status}/{kind or 'other'}": n for (status, kind), n in sorted(kinds.items())},
+            "skipped": len(result.skipped),
+            "shadowed": len(result.shadowed),
+            "bytes_written": sum(f.get("size", 0) for f in result.files
+                                 if f["status"] != "failed"),
+        },
+        "names": names,
+        "diagnostics": [d.to_json() for d in result.diagnostics],
+        "custom_loaders": list(result.scan.get("custom_loaders", [])),
+        "skipped_reasons": dict(Counter(s["reason"] for s in result.skipped)),
+    }
 
 
 def render_markdown(game: Game, result: ConvertResult, names: str) -> str:
@@ -39,15 +78,7 @@ def render_markdown(game: Game, result: ConvertResult, names: str) -> str:
         lines.append(f"- Open the project in **Ren'Py SDK {rv.text}**.")
     lines += ["", "## Summary", "", "| What | Count |", "|---|---|"]
     kinds = Counter((f["status"], f.get("kind", "")) for f in result.files)
-    labels = {
-        ("written", "decompiled"): "Scripts decompiled",
-        ("written", "original-source"): "Original sources used (verified)",
-        ("written", "compiled"): "Compiled scripts kept (--scripts keep-rpyc)",
-        ("fallback", "compiled"): "Scripts kept as .rpyc (decompilation failed)",
-        ("written", "asset"): "Assets and other files",
-        ("failed", ""): "Failed",
-    }
-    for key, label in labels.items():
+    for key, label in _LABELS.items():
         if kinds.get(key):
             lines.append(f"| {label} | {kinds[key]} |")
     total = sum(f.get("size", 0) for f in result.files if f["status"] != "failed")

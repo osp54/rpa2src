@@ -146,7 +146,7 @@ rpa2src convert <input> [-o DIR] [options] [selectors]
 | `--init-offset {auto,on,off}` | `auto` | see `decompile` |
 | `--sl-displayable NAME=SPEC` | | see `decompile`; repeatable |
 | `--line-layout {preserve,compact}` | `preserve` | see `decompile` |
-| `--report {md,html,json,none}` | `md` | report format in `.rpa2src/` |
+| `--report {md,json,none}` | `md` | report in `.rpa2src/`: `report.md`, or `report.json` (schema `rpa2src.report/1`) |
 | `--git` | | `git init` and an initial commit |
 | `--dry-run` | | print the plan and exit |
 | `--strict` | | warnings → exit code 3 |
@@ -424,7 +424,7 @@ jobs = 6
 [convert]
 names = "old-game"
 git = true
-report = "html"
+report = "json"
 
 [decompile]
 init_offset = "auto"
@@ -442,7 +442,6 @@ execute code or load plugins.
 | `RPA2SRC_JOBS` | same as `--jobs` |
 | `RPA2SRC_NO_PLUGINS` | same as `--no-plugins` |
 | `RPA2SRC_CACHE_DIR` | SDK cache for `verify` (default: the platform cache dir) |
-| `RPA2SRC_LANG` | message language |
 | `NO_COLOR` | disable color |
 
 ## Drag and drop onto `rpa2src.exe` (Windows)

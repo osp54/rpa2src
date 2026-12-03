@@ -34,14 +34,18 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | IN022 | error | the output directory exists and is not empty (see `--if-exists`) |
 | IN023 | error | the output directory was not created by this rpa2src command; refusing to overwrite or resume it |
 | IN024 | error | `--resume` into an output produced from a different input |
+| IN025 | error | the `--log-file` cannot be opened |
 | IN030 | error | malformed `--sl-displayable` value |
 | IN031 | error | decompiling a whole game needs `-o` |
 | IN032 | error | `--stdout` needs exactly one script |
+| IN033 | error | `cat --decompile` needs a compiled script (`.rpyc`, `.rpymc`) |
 | IN040 | error | `verify`, `inject` and `convert --inject` run game code and need confirmation (`--yes`), or the confirmation was declined |
 | IN041 | error | malformed Ren'Py version (expected `X.Y.Z`) |
 | IN042 | error | `--inject` and `--dump` cannot be combined |
 | IN050 | error | not a project made by `rpa2src convert` (no manifest) |
 | IN051 | error | `verify` cannot find the original game; pass `--against` |
+| IN060 | error | the config file (`--config`, `RPA2SRC_CONFIG`) is missing or not valid TOML |
+| IN061 | error | the config has an unknown section or option, a value of the wrong type, or an option that is not allowed there (`plugin`, `yes`) |
 
 ## VER — version detection
 

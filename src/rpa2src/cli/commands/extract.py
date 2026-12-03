@@ -44,6 +44,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         sink=c.event_sink("Extract"),
     )
     code = 0 if res.failed == 0 else 3
+    c.log_diagnostics(res.diagnostics)
     if c.json_mode:
         sink = c.event_sink("Extract")
         for d in res.diagnostics:
