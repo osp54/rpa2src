@@ -51,7 +51,7 @@ jobs:
         include:
           - {os: ubuntu-22.04, target: linux-x64, exe: rpa2src}
           - {os: windows-latest, target: windows-x64, exe: rpa2src.exe}
-          - {os: macos-14, target: macos-arm64, exe: rpa2src}
+          - {os: macos-latest, target: macos-arm64, exe: rpa2src}
           - {os: macos-15-intel, target: macos-x64, exe: rpa2src}
     runs-on: ${{ matrix.os }}
     steps:
