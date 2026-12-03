@@ -20,7 +20,7 @@ def test_keep_rpyc(game_root: Path, tmp_path: Path) -> None:
     (game_root / "game" / "script.rpy").write_text("label start:\n    return\n")
     out = tmp_path / "proj"
     res = convert(open_game(game_root), ConvertOptions(out, scripts="keep-rpyc", jobs=2))
-    assert res.status == "ok"
+    assert res.status == "ok", [d.format() for d in res.diagnostics]
 
     g = out / "game"
     # loose beats archive; zz.rpa beats archive.rpa

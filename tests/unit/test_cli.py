@@ -41,8 +41,8 @@ def test_ls_and_cat(game_root: Path, capsys: pytest.CaptureFixture[str]) -> None
 
 def test_extract(game_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     out = tmp_path / "out"
-    code, _, _ = run(capsys, "extract", str(game_root), "-o", str(out), "--exclude", "saves/**")
-    assert code == 0
+    code, _, err = run(capsys, "extract", str(game_root), "-o", str(out), "--exclude", "saves/**")
+    assert code == 0, err
     assert (out / "images" / "bg park.png").read_bytes().endswith(b"ZZWINS")
     assert (out / "gui" / "textbox.png").read_bytes().endswith(b"LOOSE")
     assert not (out / "saves").exists()
@@ -90,9 +90,9 @@ def test_convert_cli(game_root: Path, tmp_path: Path, capsys: pytest.CaptureFixt
     assert plan["type"] == "plan" and plan["v"] == 1
     assert {"job": "keep-rpyc", "logical": "script.rpyc"} in plan["jobs"]
 
-    code, stdout, _ = run(capsys, "convert", str(game_root), "-o", str(out),
-                          "--scripts", "keep-rpyc", "--json")
-    assert code == 0
+    code, stdout, err = run(capsys, "convert", str(game_root), "-o", str(out),
+                            "--scripts", "keep-rpyc", "--json")
+    assert code == 0, stdout + err
     events = [json.loads(line) for line in stdout.splitlines()]
     summary = events[-1]
     assert summary["type"] == "summary" and summary["status"] == "ok"
