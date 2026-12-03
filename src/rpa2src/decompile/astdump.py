@@ -44,6 +44,56 @@ def pformat(ast, comparable=False, no_pyexpr=False) -> str:
     return out.getvalue()
 
 
+def to_json(ast, comparable=False):
+    """The tree as JSON-compatible data (``rpa2src ast --format json``)."""
+    return _JsonBuilder(comparable).build(ast)
+
+
+class _JsonBuilder:
+    def __init__(self, comparable):
+        self.dumper = AstDumper(None, comparable=comparable)
+        self.active = set()
+
+    def attrs(self, obj):
+        out = {}
+        for key in dir(obj):
+            value = self.dumper.get_value(obj, key)
+            if value is not _MISSING:
+                out[key] = self.build(value)
+        return out
+
+    def build(self, obj):
+        if obj is None or isinstance(obj, (bool, int, float)):
+            return obj
+        if isinstance(obj, complex):
+            return {"_class": "complex", "value": repr(obj)}
+        if isinstance(obj, PYEXPR_TYPES):
+            return {"_class": AstDumper.class_name(type(obj)), "value": str(obj),
+                    **self.attrs(obj)}
+        if type(obj) is str:
+            return obj
+        if isinstance(obj, (bytes, bytearray)):
+            return {"_class": "bytes", "value": bytes(obj).decode("latin-1")}
+        if inspect.isclass(obj):
+            return {"_class": "class", "name": AstDumper.class_name(obj)}
+        key = id(obj)
+        if key in self.active:
+            return {"_ref": AstDumper.class_name(type(obj))}
+        self.active.add(key)
+        try:
+            if isinstance(obj, (set, frozenset)):
+                return sorted((self.build(v) for v in obj), key=repr)
+            if isinstance(obj, (list, tuple)):
+                return [self.build(v) for v in obj]
+            if isinstance(obj, dict):
+                return {str(k): self.build(v) for k, v in obj.items()}
+            if isinstance(obj, str):
+                return obj
+            return {"_class": AstDumper.class_name(type(obj)), **self.attrs(obj)}
+        finally:
+            self.active.discard(key)
+
+
 def _basename(path):
     if isinstance(path, bytes):
         return path.split(b'/')[-1].split(b'\\')[-1]

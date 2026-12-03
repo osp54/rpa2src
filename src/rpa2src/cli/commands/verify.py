@@ -99,6 +99,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     res = verify_project(args.project, sdk, against=args.against, keep_temp=args.keep_temp,
                          timeout=args.timeout, sink=sink)
     code = 0 if res.ok else EXIT_DIFFERS
+    c.log_diagnostics(res.diagnostics)
     if c.json_mode:
         c.json(res.to_json())
         return code

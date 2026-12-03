@@ -110,6 +110,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
             c.message(f"\n{len(res.plan)} jobs, {len(res.skipped)} skipped")
         return 0
 
+    ctx.console.log_diagnostics(res.diagnostics)
     warnings = [d for d in res.diagnostics if d.level != Level.INFO]
     partial = res.status == "partial" or (args.strict and bool(warnings))
     code = 3 if partial else 0
@@ -151,6 +152,6 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     c.message()
     if rv.version:
         c.message(f"Next:   open {out} in Ren'Py SDK {rv.text}")
-    if args.report == "md":
-        c.message(f"Report: {out / '.rpa2src' / 'report.md'}")
+    if args.report != "none":
+        c.message(f"Report: {out / '.rpa2src' / ('report.' + args.report)}")
     return code

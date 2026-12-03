@@ -683,6 +683,13 @@ def _assemble(game: Game, opts: ConvertOptions, result: ConvertResult, names: Na
         from rpa2src.project.report import render_markdown
 
         _write_text(out / META_DIR / "report.md", render_markdown(game, result, names))
+    elif opts.report == "json":
+        import json
+
+        from rpa2src.project.report import render_json
+
+        _write_text(out / META_DIR / "report.json", json.dumps(
+            render_json(game, result, names), ensure_ascii=False, indent=2) + "\n")
     if opts.git:
         _git_init(out, game)
 

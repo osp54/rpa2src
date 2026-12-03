@@ -5,10 +5,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import traceback
 from collections.abc import Sequence
+from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 from rpa2src import __version__
+from rpa2src.cli import config
 from rpa2src.cli.commands import (
     ast,
     cat,
@@ -52,6 +56,10 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--color", choices=["auto", "always", "never"], default=argparse.SUPPRESS)
     g.add_argument("--no-progress", action="store_true", default=argparse.SUPPRESS)
     g.add_argument("-j", "--jobs", type=int, default=argparse.SUPPRESS, metavar="N")
+    g.add_argument("--config", type=Path, default=argparse.SUPPRESS, metavar="FILE",
+                   help="TOML file with option defaults (default: $RPA2SRC_CONFIG)")
+    g.add_argument("--log-file", type=Path, default=argparse.SUPPRESS, metavar="FILE",
+                   help="write a full debug log to FILE")
     g.add_argument("--plugin", action="append", default=argparse.SUPPRESS, metavar="FILE",
                    help="load a plugin module (repeatable; runs its code: trust it)")
     g.add_argument("--no-plugins", action="store_true", default=argparse.SUPPRESS,
@@ -71,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-_VALUE_OPTS = {"-j", "--jobs", "--color", "--plugin"}
+_VALUE_OPTS = {"-j", "--jobs", "--color", "--plugin", "--config", "--log-file"}
 
 
 def _route_default(argv: list[str]) -> tuple[list[str], str | None]:
@@ -109,27 +117,59 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args_list, _ = _route_default(args_list)
     args = parser.parse_args(args_list)
+    try:
+        cfg_path = config.config_path(args_list)
+        if cfg_path is not None:
+            config.apply(args, parser, config.load(cfg_path), cfg_path,
+                         config.given_dests(build_parser, args_list))
+    except Rpa2SrcError as e:
+        Console(color=getattr(args, "color", "auto")).error(f"{e.code} {e}", e.hint)
+        return EXIT_ERROR
+    path = getattr(args, "log_file", None)
+    try:
+        log = Path(path).open("a", encoding="utf-8") if path is not None else None  # noqa: SIM115
+    except OSError as e:
+        Console(color=getattr(args, "color", "auto")).error(
+            f"IN025 cannot open the log file {path}: {e}")
+        return EXIT_ERROR
+    try:
+        return _run(parser, args, args_list, log)
+    finally:
+        if log is not None:
+            log.close()
+
+
+def _run(parser: argparse.ArgumentParser, args: argparse.Namespace, args_list: list[str],
+         log: Any) -> int:
     console = Console(
         quiet=getattr(args, "quiet", False),
         verbose=getattr(args, "verbose", 0) or 0,
         color=getattr(args, "color", "auto"),
         progress=False if getattr(args, "no_progress", False) else None,
         json_mode=getattr(args, "json", False),
+        log=log,
     )
+    console.log(f"rpa2src {__version__}, Python {sys.version.split()[0]}, {sys.platform}")
+    console.log(f"argv: {args_list}")
     if not hasattr(args, "_run"):
         parser.print_help(sys.stderr)
         return EXIT_USAGE
     ctx = Context(console, getattr(args, "jobs", None) or _default_jobs())
     try:
         _load_plugins(args, console)
-        return int(args._run(args, ctx))
+        code = int(args._run(args, ctx))
     except Rpa2SrcError as e:
         console.error(f"{e.code} {e}", getattr(e, "hint", None))
-        return EXIT_NO_DUMP if e.code in _NO_DUMP_CODES else EXIT_ERROR
+        code = EXIT_NO_DUMP if e.code in _NO_DUMP_CODES else EXIT_ERROR
     except KeyboardInterrupt:
         console.error("interrupted")
-        return EXIT_INTERRUPTED
+        code = EXIT_INTERRUPTED
     except BrokenPipeError:
         # e.g. `rpa2src cat ... | head`
         sys.stderr.close()
-        return EXIT_OK
+        code = EXIT_OK
+    except Exception:
+        console.log(traceback.format_exc())
+        raise
+    console.log(f"exit code {code}")
+    return code

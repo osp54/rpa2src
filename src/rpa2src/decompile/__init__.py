@@ -57,6 +57,9 @@ class DecompileOptions:
     #: the engine that will compile the output (the game's version); gates syntax that
     #: older engines do not have. None: assume a current engine
     renpy_version: tuple[int, ...] | None = None
+    #: read only this slot of the container (1: as compiled, 2: after static transforms);
+    #: None: slot 1, falling back to slot 2
+    slot: int | None = None
 
 
 #: first engine with the ``init offset`` statement
@@ -111,10 +114,11 @@ def _load_standard(data: bytes, options: DecompileOptions):
     """(slot, loaded pickle, meta, stmts, diagnostics) of a standard container."""
     diags: list[Diagnostic] = []
     container = read_container(data)
-    slot, pickled = container.first_pickle(prefer=(1, 2))
+    slot, pickled = container.first_pickle(
+        prefer=(options.slot,) if options.slot else (1, 2))
     if container.legacy:
         diags.append(info("RPYC021", "legacy RPYC v1 container (no slot table)"))
-    if slot != 1:
+    if slot != 1 and not options.slot:
         diags.append(warning("RPYC020", f"slot 1 missing, used slot {slot}",
                              hint="slot 2 holds the AST after static transforms"))
     loaded = safe_loads(pickled, permissive=options.permissive)
@@ -269,3 +273,9 @@ def scan(script: LoadedScript) -> ScanInfo:
 def dump_ast(script: LoadedScript, *, comparable: bool = False, no_pyexpr: bool = False) -> str:
     """Human-readable dump of the AST; ``comparable`` removes false differences."""
     return astdump.pformat(script.stmts, comparable=comparable, no_pyexpr=no_pyexpr)
+
+
+def ast_json(script: LoadedScript, *, comparable: bool = False) -> Any:
+    """The AST as JSON-compatible data: objects are ``{"_class": "renpy.ast.Say", ...}``,
+    shared or circular references ``{"_ref": "<class>"}``."""
+    return astdump.to_json(script.stmts, comparable=comparable)

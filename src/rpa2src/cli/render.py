@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from typing import Any, TextIO
@@ -24,6 +25,9 @@ def group(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 class Console:
     def __init__(
         self,
@@ -35,8 +39,10 @@ class Console:
         json_mode: bool = False,
         err: TextIO | None = None,
         out: TextIO | None = None,
+        log: TextIO | None = None,
     ) -> None:
         self.err = err or sys.stderr
+        self.log_file = log
         self.out = out or sys.stdout
         self.quiet = quiet
         self.verbose = verbose
@@ -75,13 +81,23 @@ class Console:
             self.err.write("\r\x1b[2K")
             self._progress_line = False
 
+    def log(self, text: str) -> None:
+        """Write a line to the --log-file (if any), whatever the verbosity."""
+        if self.log_file is not None:
+            stamp = time.strftime("%H:%M:%S")
+            for line in _ANSI.sub("", text).splitlines() or [""]:
+                self.log_file.write(f"{stamp} {line}\n")
+            self.log_file.flush()
+
     def message(self, text: str = "") -> None:
+        self.log(text)
         if self.quiet:
             return
         self._clear_progress()
         print(text, file=self.err)
 
     def error(self, text: str, hint: str | None = None) -> None:
+        self.log(f"error: {text}" + (f"\nhint: {hint}" if hint else ""))
         self._clear_progress()
         print(self.red("error: ") + text, file=self.err)
         if hint:
@@ -112,17 +128,36 @@ class Console:
         """Sink that renders events: NDJSON on stdout in --json mode, progress otherwise."""
         if self.json_mode:
             def emit(e: ev.Event) -> None:
+                self._log_event(e)
                 print(json.dumps(e.to_json(), ensure_ascii=False), file=self.out, flush=True)
             return emit
 
         def render(e: ev.Event) -> None:
+            self._log_event(e)
             if e.type == "progress":
                 d = e.data
                 extra = ""
                 if "bytes_total" in d:
                     extra = f"{human_size(d.get('bytes', 0))}/{human_size(d['bytes_total'])}"
                 self.progress(label, d["done"], d["total"], extra)
-            elif e.type == "diag" and self.verbose:
-                self.message(f"  {e.data.get('code')} {e.data.get('path', '')} "
-                             f"{e.data.get('message')}")
+            elif e.type == "diag" and self.verbose and not self.quiet:
+                self._clear_progress()
+                print(f"  {e.data.get('code')} {e.data.get('path', '')} "
+                      f"{e.data.get('message')}", file=self.err)
         return render
+
+    def log_diagnostics(self, diagnostics: Any) -> None:
+        """Every diagnostic of a run goes to the --log-file, whatever the verbosity."""
+        if self.log_file is None:
+            return
+        for d in diagnostics:
+            self.log(json.dumps(ev.diag(d).to_json(), ensure_ascii=False))
+
+    def _log_event(self, e: ev.Event) -> None:
+        if self.log_file is None or e.type == "diag":  # see log_diagnostics
+            return
+        if e.type == "progress":
+            d = e.data
+            if d.get("done") != d.get("total"):
+                return  # only the end of each stage
+        self.log(json.dumps(e.to_json(), ensure_ascii=False))

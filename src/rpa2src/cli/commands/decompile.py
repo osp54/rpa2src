@@ -105,6 +105,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     failed = 0
     for name, data, default_target in items:
         res = sj.decompile_job(name, data, opts)
+        ctx.console.log_diagnostics(res.diagnostics)
         for d in res.diagnostics:
             if d.level is not Level.INFO or c.verbose:
                 c.message("  " + d.format())

@@ -94,6 +94,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
                          launch=not args.no_launch, if_exists=args.if_exists,
                          show_window=args.show_window)
     res = inject(game, opts, progress_sink(c))
+    c.log_diagnostics(res.diagnostics)
     if c.json_mode:
         sink = c.event_sink("Inject")
         for d in res.diagnostics:
