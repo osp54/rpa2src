@@ -4,7 +4,9 @@ Every problem rpa2src reports carries a stable code. The prefix names the subsys
 level (`info`, `warning`, `error`) is given per code below. Codes appear in the terminal,
 in `--json` event streams (`"type": "diag"`) and in `.rpa2src/manifest.json`.
 
-Codes are never reused for a different meaning. Gaps in the numbering are reserved.
+Codes are never reused for a different meaning. Gaps in the numbering are reserved. From
+1.0 the codes and their levels are frozen: a new problem gets a new code, and
+`tests/unit/test_diagnostic_codes.py` checks that this page and the code agree.
 
 | Prefix | Subsystem |
 |---|---|
@@ -16,6 +18,7 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | `DEC` | the decompiler |
 | `PRJ` | project assembly |
 | `INJ` | injection mode |
+| `PLG` | plugins |
 | `SEC` | security: refused pickle content |
 
 ## IN — input and output
