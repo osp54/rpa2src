@@ -411,7 +411,9 @@ Order: strict strategies first; with `--try-harder`, heuristics. Combinations of
 extractors and decryptors are tried with a depth limit; a result is accepted only if it
 unpickles into `(dict, list)` with `renpy.ast` nodes. For an RPA with an unknown header:
 the index offset is taken from the first line, and the XOR key is derived from the
-requirement that every entry's offset and length must fall inside the file.
+requirement that every entry's offset and length must fall inside the file; ties are
+broken by file signatures and overlaps ([FORMATS.md §1](FORMATS.md#unofficial-variants)).
+`RPA-*` variants go through it without `--try-harder`, since their structure is known.
 
 ### 5.7 pipeline — planning and execution
 

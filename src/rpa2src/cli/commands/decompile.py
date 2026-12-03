@@ -28,7 +28,8 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     add_decompile_options(p)
 
 
-def _collect(inputs: list[str], output: Path | None) -> list[tuple[str, bytes, Path | None]]:
+def _collect(inputs: list[str], output: Path | None, try_harder: bool = False
+             ) -> list[tuple[str, bytes, Path | None]]:
     """(display name, data, default target) for every compiled script to decompile."""
     items: list[tuple[str, bytes, Path | None]] = []
     for raw in inputs:
@@ -41,7 +42,7 @@ def _collect(inputs: list[str], output: Path | None) -> list[tuple[str, bytes, P
             if files:
                 items += [(str(q), q.read_bytes(), q.with_suffix(q.suffix[:-1])) for q in files]
                 continue
-        game = api.open_game(p)
+        game = api.open_game(p, try_harder=try_harder)
         if output is None:
             raise InputError("decompiling a whole game needs -o DIR", code="IN031")
         for e in game.vfs.walk():
@@ -79,7 +80,7 @@ def _prescan(items: list[tuple[str, bytes, Path | None]], extra: list[bytes],
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
     c = ctx.console
-    items = _collect(args.inputs, args.output)
+    items = _collect(args.inputs, args.output, args.try_harder)
     if args.stdout and len(items) != 1:
         raise InputError("--stdout needs exactly one script", code="IN032")
     opts = decompile_options(args)

@@ -10,8 +10,12 @@ from rpa2src.formats import rpa
 from rpa2src.vfs.entry import ArchiveMember, Entry, normalize_logical
 
 
-def open_index(path: Path) -> tuple[rpa.RpaIndex, Path]:
-    """Read the index of an archive. Returns (index, path of the file holding the data)."""
+def open_index(path: Path, try_harder: bool = False) -> tuple[rpa.RpaIndex, Path]:
+    """Read the index of an archive. Returns (index, path of the file holding the data).
+
+    Official headers are read strictly. Other ``RPA-*`` headers (modified engines) and,
+    with ``try_harder``, any header go through :mod:`rpa2src.deobf.archive`.
+    """
     if path.suffix.lower() == ".rpi":
         data_path = path.with_suffix(".rpa")
         size = data_path.stat().st_size if data_path.exists() else None
@@ -20,6 +24,10 @@ def open_index(path: Path) -> tuple[rpa.RpaIndex, Path]:
     with path.open("rb") as f:
         head = f.read(rpa.HEADER_PEEK)
         if rpa.detect(head) is None:
+            if head.startswith(b"RPA-") or try_harder:
+                from rpa2src.deobf import archive
+
+                return archive.read_index(f, size), path
             raise FormatError(
                 f"{path.name}: unknown archive header {head[:12]!r}",
                 code="ARC010",
@@ -29,10 +37,10 @@ def open_index(path: Path) -> tuple[rpa.RpaIndex, Path]:
 
 
 class RpaSource:
-    def __init__(self, path: Path, label: str) -> None:
+    def __init__(self, path: Path, label: str, try_harder: bool = False) -> None:
         self.path = path
         self.id = f"rpa:{label}"
-        self.index, self.data_path = open_index(path)
+        self.index, self.data_path = open_index(path, try_harder)
 
     @property
     def version(self) -> str:

@@ -13,6 +13,8 @@ HELP = "list files of the game VFS or of archives"
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("input")
+    p.add_argument("--try-harder", action="store_true",
+                   help="also read archives with unknown headers (heuristic, validated)")
     p.add_argument("-l", "--long", action="store_true", help="show size and origin")
     p.add_argument("--shadowed", action="store_true", help="also list shadowed copies")
     p.add_argument("--sort", choices=["name", "size", "origin"], default="name")
@@ -20,7 +22,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
 
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
-    game = api.open_game(args.input)
+    game = api.open_game(args.input, try_harder=args.try_harder)
     sel = selector_from(args)
     rows = [
         (e, w) for e, w in (game.vfs.all_entries() if args.shadowed

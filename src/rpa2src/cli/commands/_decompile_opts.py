@@ -11,7 +11,7 @@ from rpa2src.errors import InputError
 def add_decompile_options(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("decompiler")
     g.add_argument("--try-harder", action="store_true",
-                   help="anti-obfuscation heuristics (slower)")
+                   help="anti-obfuscation heuristics for scripts and archives (slower)")
     g.add_argument("--init-offset", choices=["auto", "on", "off"], default="auto")
     g.add_argument("--sl-displayable", action="append", default=[], metavar="NAME=SPEC",
                    help="user-defined screen displayable: NAME=DISPLAYABLE[-0|-1|-many]")

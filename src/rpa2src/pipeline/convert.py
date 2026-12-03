@@ -318,7 +318,7 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     dump: dict[str, Entry] = {}
     if dump_dir is not None:
         # a fresh mount, so the caller's game.vfs is left as it was
-        vfs = mount(game.layout.game_dir, label_root=game.root)
+        vfs = mount(game.layout.game_dir, label_root=game.root, try_harder=game.vfs.try_harder)
         dump = vfs.apply_dump(DumpSource(dump_dir).entries(),
                               override=opts.dump_mode == "override")
         result.dump = {"path": str(dump_dir), "mode": opts.dump_mode, "entries": len(dump)}
@@ -398,7 +398,8 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     if config_settings.get("config.force_archives", "").strip() == "True":
         result.diagnostics.append(dg.info("VFS020", "config.force_archives is set; "
                                           "archives take precedence over loose files"))
-        vfs = mount(game.layout.game_dir, force_archives=True, label_root=game.root)
+        vfs = mount(game.layout.game_dir, force_archives=True, label_root=game.root,
+                    try_harder=game.vfs.try_harder)
         if dump_dir is not None:
             dump = vfs.apply_dump(DumpSource(dump_dir).entries(),
                                   override=opts.dump_mode == "override")

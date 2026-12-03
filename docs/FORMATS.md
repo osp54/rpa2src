@@ -47,9 +47,21 @@ The index is a separate `<stem>.rpi` file (the whole file is `zlib(pickle)`, sta
 
 According to third-party tools, the headers `RPA-3.2`, `RPA-4.0`, `ALT-1.0`, `ZiX-12A`,
 `ZiX-12B` occur in the wild, as well as arbitrary ones. Some of them need a loader that
-ships with the game (ZiX uses `loader.pyo`). Exact layouts are pinned down from sample
-files, not from other people's code. The generic heuristic for an unknown header is
-described in [DESIGN.md §5.6](DESIGN.md#56-deobf--strategies-for-non-standard-formats).
+ships with the game (ZiX uses `loader.pyo`). rpa2src does not hard-code any of these
+layouts: one generic strategy (`deobf/archive.py`) reads every variant that keeps the
+RPA structure — data, then `zlib(pickle(index))` with XORed offsets — whatever the header
+line holds:
+
+- the index offset is one of the line's hex fields, and a valid index starts there;
+- the key is a field, an XOR of fields, or derived from the data (the first file starts
+  right after the header line, possibly after a short padding such as `Made with
+  Ren'Py.`): every key that puts all segments inside the data area is a candidate;
+- among candidates, the one under which sampled files start with the signature of their
+  type and segments don't overlap wins.
+
+It runs automatically for `RPA-*` headers (`ARC011`) and for any header with
+`--try-harder` (`ARC012`). Formats whose index itself is encrypted (ZiX) stay `ARC010`:
+`--inject` lets the game read them.
 
 Ren'Py itself lets a game register its own format via `renpy.loader.archive_handlers` —
 such games become visible after decompilation.
