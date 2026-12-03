@@ -9,15 +9,29 @@ from collections.abc import Sequence
 from types import ModuleType
 
 from rpa2src import __version__
-from rpa2src.cli.commands import ast, cat, convert, decompile, extract, inspect, ls, verify
+from rpa2src.cli.commands import (
+    ast,
+    cat,
+    convert,
+    decompile,
+    extract,
+    inject,
+    inspect,
+    ls,
+    verify,
+)
 from rpa2src.cli.context import Context
 from rpa2src.cli.render import Console
 from rpa2src.errors import Rpa2SrcError
 
-COMMANDS: list[ModuleType] = [inspect, convert, extract, decompile, ls, cat, ast, verify]
+COMMANDS: list[ModuleType] = [
+    inspect, convert, extract, decompile, inject, verify, ls, cat, ast,
+]
 DEFAULT_COMMAND = "convert"
 
 EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_PARTIAL, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
+EXIT_NO_DUMP = 5
+_NO_DUMP_CODES = ("INJ010", "INJ011", "INJ012")
 
 
 def _default_jobs() -> int:
@@ -95,7 +109,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return int(args._run(args, ctx))
     except Rpa2SrcError as e:
         console.error(f"{e.code} {e}", getattr(e, "hint", None))
-        return EXIT_ERROR
+        return EXIT_NO_DUMP if e.code in _NO_DUMP_CODES else EXIT_ERROR
     except KeyboardInterrupt:
         console.error("interrupted")
         return EXIT_INTERRUPTED

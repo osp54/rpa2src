@@ -6,6 +6,7 @@ Stages: Scan (cheap AST pass) → Plan → Execute (assets: threads, scripts: pr
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import subprocess
 import time
@@ -13,7 +14,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from rpa2src import __version__
 from rpa2src import diagnostics as dg
@@ -21,6 +22,7 @@ from rpa2src import events as ev
 from rpa2src.api import Game
 from rpa2src.errors import InputError, Rpa2SrcError
 from rpa2src.formats.rpyc import read_container
+from rpa2src.kinds import signature_mismatch
 from rpa2src.pipeline import scripts as sj
 from rpa2src.pipeline.output import (
     META_DIR,
@@ -35,6 +37,10 @@ from rpa2src.vfs.entry import Entry, lookup_key
 from rpa2src.vfs.overlay import GameVFS, mount
 from rpa2src.vfs.reader import open_entry
 from rpa2src.vfs.safepath import resolve_inside, sanitize
+from rpa2src.vfs.sources.dump import DumpSource, dump_input, is_dump
+
+if TYPE_CHECKING:
+    from rpa2src.inject import InjectOptions
 
 SCHEMA = "rpa2src.manifest/1"
 Names = Literal["auto", "old-game", "inplace", "off"]
@@ -56,6 +62,7 @@ log.txt
 errors.txt
 traceback.txt
 files.txt
+.rpa2src/dump/
 """
 
 
@@ -77,6 +84,10 @@ class ConvertOptions:
     selector: Selector = field(default_factory=Selector)
     decompile: dict[str, Any] = field(default_factory=dict)  # DecompileOptions fields
     executor_factory: Callable[[int], Executor] | None = None  # tests: in-process pool
+    dump: Path | None = None            # a dump made by `inject`
+    dump_mode: Literal["fill", "override"] = "fill"
+    auto_dump: bool = True              # pick up <input>-dump next to the game
+    inject: InjectOptions | None = None  # run the game first (its output is ignored)
 
 
 @dataclass
@@ -89,6 +100,7 @@ class ConvertResult:
     plan: list[dict[str, Any]] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
     scan: dict[str, Any] = field(default_factory=dict)
+    dump: dict[str, Any] | None = None
 
     def count(self, status: str, kind: str | None = None) -> int:
         return sum(1 for f in self.files
@@ -231,6 +243,59 @@ class _Paths:
             n += 1
 
 
+def _swap_scripts(plan: _Plan, vfs: GameVFS, dump: dict[str, Entry], keys: set[str]) -> None:
+    for i, e in enumerate(plan.scripts):
+        if e.key in keys:
+            plan.scripts[i] = dump[e.key]
+            vfs.prefer(dump[e.key])
+
+
+def _swap_assets(plan: _Plan, vfs: GameVFS, dump: dict[str, Entry],
+                 result: ConvertResult) -> None:
+    """Fill mode: the dump's copy wins where the offline bytes look encrypted."""
+    for i, (e, rel) in enumerate(plan.assets):
+        d = dump.get(e.key)
+        if d is None or d is e:
+            continue
+        try:
+            with open_entry(e) as f:
+                head = f.read(16)
+        except Exception:
+            head = b""
+        if not head or signature_mismatch(e.logical, head):
+            plan.assets[i] = (d, rel)
+            vfs.prefer(d)
+
+
+def _resolve_dump(game: Game, opts: ConvertOptions, result: ConvertResult,
+                  sink: ev.EventSink) -> Path | None:
+    if opts.inject is not None:
+        if opts.dry_run:
+            result.diagnostics.append(dg.info("INJ032", "dry run: the game is not launched"))
+            return None
+        from rpa2src.inject import inject
+
+        iopts = dataclasses.replace(opts.inject, output=opts.output / META_DIR / "dump",
+                                    if_exists="overwrite")
+        ires = inject(game, iopts, sink)
+        result.diagnostics += ires.diagnostics
+        result.diagnostics.append(dg.info(
+            "INJ030", f"the game handed over {ires.scripts} scripts and {ires.files} files"))
+        return iopts.output
+    if opts.dump is not None:
+        if not is_dump(opts.dump):
+            raise InputError(f"{opts.dump} is not a finished rpa2src dump", code="INJ040",
+                             hint="make one with `rpa2src inject`")
+        return opts.dump
+    if opts.auto_dump:
+        candidate = game.root.parent / f"{game.root.name}-dump"
+        if is_dump(candidate) and dump_input(candidate) == str(game.root.resolve()):
+            result.diagnostics.append(dg.info(
+                "INJ030", f"using the dump {candidate}", hint="--no-dump ignores it"))
+            return candidate
+    return None
+
+
 # ------------------------------------------------------------------------------------------
 # Main entry point
 
@@ -247,8 +312,16 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     result = ConvertResult(out)
     if not opts.dry_run:
         prepare_output(out, opts.if_exists, input_root=game.root, schema=SCHEMA)
+    result.diagnostics += game.vfs.diagnostics
+    dump_dir = _resolve_dump(game, opts, result, sink)
     vfs = game.vfs
-    result.diagnostics += vfs.diagnostics
+    dump: dict[str, Entry] = {}
+    if dump_dir is not None:
+        # a fresh mount, so the caller's game.vfs is left as it was
+        vfs = mount(game.layout.game_dir, label_root=game.root)
+        dump = vfs.apply_dump(DumpSource(dump_dir).entries(),
+                              override=opts.dump_mode == "override")
+        result.dump = {"path": str(dump_dir), "mode": opts.dump_mode, "entries": len(dump)}
     if game.renpy.confidence in ("low", "none"):
         result.diagnostics.append(dg.warning(
             "VER002", "Ren'Py version could not be determined reliably",
@@ -281,6 +354,24 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
         for e in plan.scripts:
             script_bytes[e.key] = _read(e)
 
+    substituted: set[str] = set()
+    if dump and opts.scripts == "decompile":
+        for e in plan.scripts:
+            alt = dump.get(e.key)
+            first = scans.get(e.key)
+            if alt is None or alt is e or first is None or first.ok:
+                continue
+            data = _read(alt)
+            new = sj.scan_job(alt.logical, data, dec_opts)
+            if new.ok:
+                substituted.add(e.key)
+                script_bytes[e.key] = data
+                scans[e.key] = new
+                result.diagnostics.append(dg.info(
+                    "INJ031", "unreadable offline; the game's own copy from the dump is used",
+                    path=e.logical))
+    _swap_scripts(plan, vfs, dump, substituted)
+
     sl_custom: dict[str, tuple[str, str]] = {}
     config_settings: dict[str, str] = {}
     loaders: list[str] = []
@@ -289,9 +380,13 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
         config_settings.update(so.config_settings)
         loaders += so.uses_custom_loader
     for name in loaders:
-        result.diagnostics.append(dg.warning(
-            "ARC040", f"game uses a custom loader: {name}",
-            hint="files it decrypts at runtime may be unreadable offline; see --inject"))
+        if dump:
+            result.diagnostics.append(dg.info(
+                "ARC040", f"game uses a custom loader: {name} (the dump covers it)"))
+        else:
+            result.diagnostics.append(dg.warning(
+                "ARC040", f"game uses a custom loader: {name}",
+                hint="files it decrypts at runtime may be unreadable offline; see --inject"))
     result.scan = {"sl_displayables": sorted(sl_custom), "config": config_settings,
                    "custom_loaders": loaders}
     sl_custom.update(dec_opts.get("sl_custom_names", {}))  # explicit flags win
@@ -304,7 +399,13 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
         result.diagnostics.append(dg.info("VFS020", "config.force_archives is set; "
                                           "archives take precedence over loose files"))
         vfs = mount(game.layout.game_dir, force_archives=True, label_root=game.root)
+        if dump_dir is not None:
+            dump = vfs.apply_dump(DumpSource(dump_dir).entries(),
+                                  override=opts.dump_mode == "override")
         plan = make_plan(vfs, opts)
+        _swap_scripts(plan, vfs, dump, substituted)
+    if dump:
+        _swap_assets(plan, vfs, dump, result)
 
     result.skipped = plan.skipped
     result.shadowed = [
@@ -439,10 +540,15 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     sink(ev.stage("assets", "start", total=len(jobs), bytes_total=total_bytes))
 
     def copy(e: Entry, rel: str) -> dict[str, Any]:
+        target = resolve_inside(game_out, rel)
         with open_entry(e) as src:
-            size, sha = copy_stream(src, resolve_inside(game_out, rel))
-        return {"path": f"game/{rel}", "status": "written", "kind": "asset", "size": size,
-                "sha256": sha, "origin": _origin(e)}
+            size, sha = copy_stream(src, target)
+        rec = {"path": f"game/{rel}", "status": "written", "kind": "asset", "size": size,
+               "sha256": sha, "origin": _origin(e)}
+        with target.open("rb") as f:
+            if signature_mismatch(e.logical, f.read(16)):
+                rec["diagnostics"] = ["ARC041"]
+        return rec
 
     done_bytes = 0
     with ThreadPoolExecutor(max_workers=max(1, opts.jobs)) as tpool:
@@ -465,6 +571,14 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
             if i % 64 == 0 or i == len(afuts):
                 sink(ev.progress("assets", i, len(afuts), bytes=done_bytes,
                                  bytes_total=total_bytes))
+
+    suspicious = [f["path"] for f in result.files if "ARC041" in f.get("diagnostics", ())]
+    if suspicious:
+        examples = ", ".join(suspicious[:3]) + (" …" if len(suspicious) > 3 else "")
+        result.diagnostics.append(dg.warning(
+            "ARC041", f"{len(suspicious)} file(s) do not look like their extension says "
+            f"(encrypted?): {examples}",
+            hint="the game decrypts them at runtime; --inject lets it hand them over"))
 
     if opts.keep_shadowed:
         for s in vfs.shadowed:
@@ -503,6 +617,7 @@ def _assemble(game: Game, opts: ConvertOptions, result: ConvertResult, names: Na
         "options": {"names": names, "prefer_source": opts.prefer_source,
                     "scripts": opts.scripts, "assets": opts.assets},
         "scan": result.scan,
+        "dump": result.dump,
         "files": result.files,
         "skipped": result.skipped,
         "shadowed": result.shadowed,

@@ -8,10 +8,14 @@ from rpa2src import api
 from rpa2src import events as ev
 from rpa2src.cli.commands import add_selectors, selector_from
 from rpa2src.cli.commands._decompile_opts import add_decompile_options, decompile_options
+from rpa2src.cli.commands.inject import add_inject_options, confirm, progress_sink
 from rpa2src.cli.context import Context
 from rpa2src.cli.render import group, human_size
 from rpa2src.diagnostics import Level
+from rpa2src.errors import InputError
+from rpa2src.inject import InjectOptions
 from rpa2src.pipeline.convert import ConvertOptions, convert
+from rpa2src.pipeline.output import META_DIR
 from rpa2src.probe.version import RenpyVersion
 
 NAME = "convert"
@@ -35,6 +39,16 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--dry-run", action="store_true", help="print the plan and exit")
     p.add_argument("--strict", action="store_true", help="warnings → exit code 3")
     p.add_argument("--reproducible", action="store_true")
+    inj = p.add_argument_group("protected games")
+    inj.add_argument("--inject", action="store_true",
+                     help="run the game once so it hands over what offline cannot read")
+    add_inject_options(inj, prefix="inject-")
+    inj.add_argument("--yes", action="store_true", help="do not ask before running the game")
+    inj.add_argument("--dump", type=Path, metavar="DIR", help="use a dump made by `inject`")
+    inj.add_argument("--dump-mode", choices=["fill", "override"], default="fill",
+                     help="fill: the dump only replaces what offline could not read")
+    inj.add_argument("--no-dump", action="store_true",
+                     help="ignore a dump found next to the game")
     add_decompile_options(p)
     add_selectors(p)
 
@@ -59,7 +73,15 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         keep_shadowed=args.keep_shadowed, script_version=args.script_version,
         report=args.report, git=args.git, dry_run=args.dry_run, reproducible=args.reproducible,
         selector=selector_from(args), decompile=decompile_options(args),
+        dump=args.dump, dump_mode=args.dump_mode, auto_dump=not args.no_dump,
     )
+    if args.inject:
+        if args.dump is not None:
+            raise InputError("--inject and --dump cannot be combined", code="IN042")
+        confirm(c, game, out / META_DIR / "dump", args.yes or args.dry_run)
+        opts.inject = InjectOptions(out / META_DIR / "dump", what=args.inject_what,
+                                    include=args.inject_include, timeout=args.inject_timeout,
+                                    show_window=args.inject_show_window)
     rv = game.renpy
     c.message(f"{c.bold('rpa2src')} · {game.title} · Ren'Py {rv.text} "
               f"(py{rv.python or '?'}, {rv.confidence} confidence) · {game.platform}")
@@ -67,7 +89,15 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     c.message()
     t0 = time.monotonic()
 
-    sink = c.event_sink("Working")
+    working = c.event_sink("Working")
+    inject_progress = progress_sink(c)
+
+    def sink(e: ev.Event) -> None:
+        if e.type.startswith("inject.") or e.data.get("stage") in ("launch", "wait"):
+            inject_progress(e)
+        else:
+            working(e)
+
     res = convert(game, opts, sink)
 
     if args.dry_run:
