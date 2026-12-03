@@ -350,6 +350,9 @@ Shows plugins, their extension points and where they were loaded from (entry poi
 {"v":1,"type":"summary","status":"partial","exit_code":3,"written":4811,"fallback":1,"failed":0,"skipped":14,"output":"/home/u/Games/MyVN-1.2-pc-src"}
 ```
 
+With `--dry-run`, `convert` emits a single `plan` event (`jobs`, `skipped`) instead of
+doing the work.
+
 The set of event types is stable within a `"v"`; new fields may be added without bumping
 it. GUI wrappers can be built on top of this stream.
 

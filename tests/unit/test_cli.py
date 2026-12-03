@@ -73,6 +73,31 @@ def test_output_inside_input_refused(game_root: Path, capsys: pytest.CaptureFixt
     assert code == 1 and "IN020" in err
 
 
-def test_default_command_routing(game_root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    code, _, err = run(capsys, "-j", "2", str(game_root))
-    assert code == 2 and "convert" in err
+def test_default_command_routing() -> None:
+    from rpa2src.cli.main import _route_default
+
+    assert _route_default(["-j", "2", "game"]) == (["-j", "2", "convert", "game"], "convert")
+    assert _route_default(["ls", "game"]) == (["ls", "game"], "ls")
+    assert _route_default(["--json"]) == (["--json"], None)
+
+
+def test_convert_cli(game_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "proj"
+    code, stdout, _ = run(capsys, "convert", str(game_root), "-o", str(out),
+                          "--scripts", "keep-rpyc", "--dry-run", "--json")
+    assert code == 0 and not out.exists()
+    plan = json.loads(stdout.splitlines()[-1])
+    assert plan["type"] == "plan" and plan["v"] == 1
+    assert {"job": "keep-rpyc", "logical": "script.rpyc"} in plan["jobs"]
+
+    code, stdout, _ = run(capsys, "convert", str(game_root), "-o", str(out),
+                          "--scripts", "keep-rpyc", "--json")
+    assert code == 0
+    events = [json.loads(line) for line in stdout.splitlines()]
+    summary = events[-1]
+    assert summary["type"] == "summary" and summary["status"] == "ok"
+    assert (out / "game" / "script.rpyc").exists()
+
+    # existing output without --if-exists → usage-level error, nothing touched
+    code, _, err = run(capsys, "convert", str(game_root), "-o", str(out), "--scripts", "keep-rpyc")
+    assert code == 1 and "IN02" in err
