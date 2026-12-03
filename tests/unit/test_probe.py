@@ -53,3 +53,23 @@ def test_version_fallbacks(tmp_path: Path) -> None:
     (tmp_path / "log.txt").unlink()
     v = detect_version(tmp_path, tmp_path / "game")
     assert v.version is None and v.confidence == "none"
+
+
+@pytest.mark.parametrize(("lib", "expected", "confidence"), [
+    ("py3-linux-x86_64", (8, 0, 3), "high"),
+    ("python2.7", (7, 5, 3), "high"),
+    (None, (7, 5, 3), "medium"),
+])
+def test_version_py2_py3_branches(
+    tmp_path: Path, lib: str | None, expected: tuple[int, int, int], confidence: str
+) -> None:
+    (tmp_path / "renpy").mkdir()
+    (tmp_path / "renpy" / "__init__.py").write_text(
+        "if PY2:\n    version_tuple = (7, 5, 3, vc_version)\n"
+        "else:\n    version_tuple = (8, 0, 3, vc_version)\n"
+    )
+    if lib:
+        (tmp_path / "lib" / lib).mkdir(parents=True)
+    v = detect_version(tmp_path, None)
+    assert v.version == expected
+    assert v.confidence == confidence

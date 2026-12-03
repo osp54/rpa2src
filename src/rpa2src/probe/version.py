@@ -14,7 +14,9 @@ _RANK = {"none": 0, "low": 1, "medium": 2, "high": 3}
 MIN_SUPPORTED = (6, 18, 0)
 
 _TUPLE_RE = re.compile(r"version_tuple\s*=\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
-_VERSION_STR_RE = re.compile(r"""^\s*version\s*=\s*['"](?:Ren'Py\s+)?(\d+)\.(\d+)\.(\d+)""", re.M)
+_VERSION_STR_RE = re.compile(
+    r"""^\s*version\s*=\s*['"](?:Ren'Py\s+)?((\d+)\.(\d+)\.(\d+)[^'"]*)['"]""", re.M
+)
 _BYTES_RE = re.compile(rb"Ren'Py (\d+)\.(\d+)\.(\d+)(?:\.\d+)?")
 _LOG_RE = re.compile(r"Ren'Py (\d+)\.(\d+)\.(\d+)(\.\d+)?")
 
@@ -64,18 +66,45 @@ def _read_text(p: Path, limit: int = 1 << 20) -> str | None:
         return None
 
 
-def _engine_evidence(root: Path) -> list[Evidence]:
+_Picked = tuple[tuple[int, int, int], str, Confidence]
+
+
+def _pick_tuple(text: str, python: int | None) -> _Picked | None:
+    """version_tuple from renpy/__init__.py.
+
+    7.4.x-8.0.x define it twice, under ``if PY2:`` and ``else:``; the interpreter the
+    distribution ships (lib/) decides which one is live.
+    """
+    found = [_v(m) for m in _TUPLE_RE.finditer(text)]
+    if not found:
+        return None
+    if len(found) == 1:
+        return found[0], ".".join(map(str, found[0])), "high"
+    if python is not None:
+        for v in found:
+            if (v[0] >= 8) == (python == 3):
+                return v, ".".join(map(str, v)) + f" (py{python} branch)", "high"
+    alts = " or ".join(".".join(map(str, v)) for v in found)
+    return found[0], f"{alts} (PY2/PY3 branches, interpreter unknown)", "medium"
+
+
+def _engine_evidence(root: Path, python: int | None) -> list[Evidence]:
     out: list[Evidence] = []
     renpy_dir = root / "renpy"
     if not renpy_dir.is_dir():
         return out
-    for name in ("vc_version.py", "__init__.py"):
-        text = _read_text(renpy_dir / name)
-        if text is None:
-            continue
-        m = _TUPLE_RE.search(text) or _VERSION_STR_RE.search(text)
+    text = _read_text(renpy_dir / "vc_version.py")
+    if text is not None:
+        m = _VERSION_STR_RE.search(text)
         if m:
-            out.append(Evidence(f"renpy/{name}", m.group(0).strip(), "high", _v(m)))
+            ver = (int(m.group(2)), int(m.group(3)), int(m.group(4)))
+            out.append(Evidence("renpy/vc_version.py", m.group(1), "high", ver))
+            return out
+    text = _read_text(renpy_dir / "__init__.py")
+    if text is not None:
+        picked = _pick_tuple(text, python)
+        if picked:
+            out.append(Evidence("renpy/__init__.py", picked[1], picked[2], picked[0]))
             return out
     # Compiled-only engine: search the bytecode for the version string.
     for pattern in ("__init__.py[co]", "vc_version.py[co]", "__pycache__/__init__*.pyc"):
@@ -128,10 +157,12 @@ def _lib_evidence(root: Path) -> list[Evidence]:
 
 
 def detect_version(root: Path, game_dir: Path | None) -> RenpyVersion:
-    evidence = [*_engine_evidence(root), *_log_evidence(root)]
+    lib = _lib_evidence(root)
+    lib_python = lib[0].python if lib else None
+    evidence = [*_engine_evidence(root, lib_python), *_log_evidence(root)]
     if game_dir is not None:
         evidence += _script_version_evidence(game_dir)
-    evidence += _lib_evidence(root)
+    evidence += lib
 
     best: Evidence | None = None
     for e in evidence:
