@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import marshal
 import zipfile
 from pathlib import Path
 
@@ -47,6 +48,22 @@ def test_zipped_pc_build(game_root: Path, tmp_path: Path) -> None:
     assert staged == ["game", "lib", "renpy"]
     assert not any((game.root / "lib").rglob("*.*"))
 
+
+
+def test_zipped_compiled_engine(game_root: Path, tmp_path: Path) -> None:
+    """A build that ships only the engine's bytecode (Summertime Saga): the version comes
+    from renpy/vc_version.pyc, which has to be unpacked."""
+    files = {f"{game_root.name}/{k}": v for k, v in _files(game_root).items()
+             if not k.startswith("renpy/")}
+    pyc = compile("version = '8.5.3.26051504'\nofficial = True\n", "vc_version.py", "exec")
+    files[f"{game_root.name}/renpy/vc_version.pyc"] = (
+        b"\xcb\r\r\n" + bytes(12) + marshal.dumps(pyc))
+    files[f"{game_root.name}/renpy/ast.pyc"] = b"\xcb\r\r\n" + bytes(12)
+    game = open_game(_zip(tmp_path / "compiled.zip", files))
+    assert game.renpy.text == "8.5.3"
+    assert game.renpy.confidence == "high"
+    assert game.renpy.evidence[0].source == "renpy/vc_version.pyc"
+    assert sorted(p.name for p in (game.root / "renpy").iterdir()) == ["vc_version.pyc"]
 
 def _apk_members(game_root: Path, x: bool) -> dict[str, bytes]:
     out = {"AndroidManifest.xml": b"<manifest/>", "lib/arm64-v8a/libmain.so": b"\x7fELF",

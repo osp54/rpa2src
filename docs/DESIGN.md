@@ -54,7 +54,11 @@ build, or just `game/` with `.rpa`/`.rpyc` files.
 ### 1.2 Non-goals for v1
 
 - Decompiling Python bytecode (`.pyc`/`.pyo` game modules) — detection and a plugin
-  extension point only.
+  extension point only. A stock engine imports only `.py` from the game directory, so a
+  game that ships its modules as bytecode alone runs on a modified engine (Summertime
+  Saga); `convert` then adds `game/!rpa2src_bytecode.rpy`, a `python early` importer for
+  that bytecode (`!` makes it the first script loaded), so the project runs in the SDK of
+  the game's own version (`PRJ020`).
 - Building distributions — the Ren'Py SDK does that. Packaging settings (`build.archive`,
   `build.classify`) are recovered anyway in the decompiled `options.rpy`.
 - Copying the engine (`renpy/`, `lib/`) into the project — developers work in the SDK; we
@@ -117,7 +121,7 @@ In brief; byte layouts and references to engine code are in [FORMATS.md](FORMATS
 | `.rpy` / `.rpym` / `*_ren.py` | source, sometimes left in by the developer | check against the `.rpyc`; if it matches, use the original (it has comments) |
 | `images/`, `audio/`, `gui/`, fonts, video | assets | copy byte for byte |
 | `tl/<lang>/` | translations (also `.rpyc`) | decompile as usual |
-| `python-packages/`, `*.py` | Python modules | copy; `.pyc`/`.pyo` without source — into the report |
+| `python-packages/`, `*.py` | Python modules | copy; `.pyc`/`.pyo` without source — `PRJ020` and an importer (below) |
 | `script_version.txt` | the Ren'Py version of the build; turns on compatibility mode (`00compat.rpy`) | **keep it**, otherwise the game behaves differently in a newer SDK |
 | `cache/`, `*.rpyb` | bytecode and shader caches | skip |
 | `saves/`, `log.txt`, `traceback.txt`, `errors.txt` | player data | always skip |
@@ -518,7 +522,7 @@ The only way to prove that decompilation is accurate:
 3. load both ASTs (original and new) with the same safe loader, normalize them (drop
    `linenumber`, `filename`, `name` and bookkeeping fields) and compare structurally;
 4. per file, report `identical` (equal including line numbers), `equivalent` (equal once
-   line numbers are ignored) or `differs` with the path to the first difference, e.g.
+   line numbers and `PyCode.hashcode`, a hash of the block's indented layout, are ignored) or `differs` with the path to the first difference, e.g.
    `stmts[42].block[3].what`.
 
 The originals come from `--against`, the input recorded in the manifest, or the compiled

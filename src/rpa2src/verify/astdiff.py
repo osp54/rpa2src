@@ -6,7 +6,8 @@ Ren'Py version noise are skipped. The walk yields ``(path, leaf)`` pairs, so a d
 is reported as a path such as ``stmts[42].block[3].what``.
 
 - ``identical``: equal, line numbers included;
-- ``equivalent``: equal once line numbers and analysis caches are ignored;
+- ``equivalent``: equal once line numbers, layout hashes and analysis caches are
+  ignored;
 - ``differs``: something else differs; the first difference is reported.
 """
 
@@ -20,10 +21,12 @@ from typing import Any, Literal
 
 Verdict = Literal["identical", "equivalent", "differs"]
 
-# Attributes that only carry source positions, and caches the engine fills in when it
-# analyses screens (old SDKs shipped .rpyc files with SLNode.constant pickled in).
+# Attributes that only carry source positions or layout, and caches the engine fills in
+# when it analyses screens (old SDKs shipped .rpyc files with SLNode.constant pickled in).
+# PyCode.hashcode hashes a python block as it was laid out in the file, before dedenting,
+# so it changes with the block's indentation; the code itself is compared via `source`.
 _LINE_KEYS = frozenset({"linenumber", "location", "loc", "lineno", "line", "col_offset",
-                        "constant"})
+                        "constant", "hashcode"})
 
 
 @dataclass(frozen=True)

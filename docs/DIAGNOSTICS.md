@@ -84,7 +84,7 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | ARC020 | warning | a member name is not UTF-8 and was decoded as latin-1 |
 | ARC030 | error | a member could not be extracted |
 | ARC040 | warning/info | the game installs a custom loader; files it decrypts at runtime may be unreadable offline (info when a dump is used) |
-| ARC041 | warning | files whose bytes do not match their extension (encrypted?) were copied as they are; per file in the manifest, aggregated in the summary |
+| ARC041 | warning | files whose bytes are no known format of the kind their extension names (encrypted?) were copied as they are; per file in the manifest, aggregated in the summary. The engine decodes media by content, so a WebP named `.png` is fine |
 | ARC042 | info | files whose bytes did not match their extension were decoded by a plugin (`decoded_by` in the manifest) |
 
 ## VFS — file system
@@ -142,6 +142,7 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 |---|---|---|
 | PRJ005 | warning | two files map to the same output path (extract); the second is skipped |
 | PRJ010 | info | a shipped `.rpy` does not match its `.rpyc`; the decompiled version is used and the shipped one kept in `.rpa2src/stale-sources/` |
+| PRJ020 | warning | the game's own Python modules ship only as bytecode (`.pyc`/`.pyo`), which a stock engine does not import (the build carries a modified one); `game/!rpa2src_bytecode.rpy` is added to import them. The bytecode only loads on the Python of the game's Ren'Py version |
 
 ## INJ — injection mode
 

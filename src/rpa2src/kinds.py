@@ -53,8 +53,60 @@ SIGNATURES: dict[str, tuple[bytes, ...]] = {
 }
 
 
+#: what each kind of file may contain: Ren'Py decodes images, audio, video and fonts by
+#: their content, so a WebP named .png is fine. (offset, magic, kinds)
+_CONTENT: tuple[tuple[int, bytes, frozenset[str]], ...] = tuple(
+    (off, magic, frozenset(kinds.split())) for off, magic, kinds in (
+        (0, b"\x89PNG\r\n\x1a\n", "image"),
+        (0, b"\xff\xd8\xff", "image"),
+        (0, b"GIF87a", "image"),
+        (0, b"GIF89a", "image"),
+        (0, b"BM", "image"),
+        (0, b"\x00\x00\x01\x00", "image"),  # ico
+        (0, b"<svg", "image"),
+        (0, b"<?xml", "image"),
+        (0, b"\xff\x0a", "image"),  # jpeg xl
+        (0, b"\x00\x00\x00\x0cJXL ", "image"),
+        (8, b"WEBP", "image"),
+        (8, b"WAVE", "audio"),
+        (8, b"AVI ", "video"),
+        (4, b"ftypavi", "image"),  # avif, avis
+        (4, b"ftypM4A", "audio"),
+        (4, b"ftyp", "audio video"),  # mp4, mov, m4a
+        (0, b"OggS", "audio video"),  # vorbis/opus, theora
+        (0, b"fLaC", "audio"),
+        (0, b"ID3", "audio"),
+        (0, b"\xff\xfb", "audio"),
+        (0, b"\xff\xf3", "audio"),
+        (0, b"\xff\xf2", "audio"),
+        (0, b"\xff\xf1", "audio"),  # aac adts
+        (0, b"\xff\xf9", "audio"),
+        (0, b"\x1a\x45\xdf\xa3", "audio video"),  # webm, mkv
+        (0, b"\x00\x00\x01\xba", "video"),  # mpeg
+        (0, b"\x00\x01\x00\x00", "font"),
+        (0, b"true", "font"),
+        (0, b"OTTO", "font"),
+        (0, b"ttcf", "font"),
+        (0, b"wOFF", "font"),
+        (0, b"wOF2", "font"),
+    ))
+
+
+def content_kinds(head: bytes) -> frozenset[str]:
+    """The kinds of media the first bytes of a file can belong to (empty: unknown)."""
+    for off, magic, kinds in _CONTENT:
+        if head[off:off + len(magic)] == magic:
+            return kinds
+    return frozenset()
+
+
 def signature_mismatch(logical: str, head: bytes) -> bool:
-    """True if the file's extension has a known signature and ``head`` doesn't match it."""
+    """True if the bytes are not a known format of the kind the extension says.
+
+    Only extensions with a known signature are checked; for those, any format of the same
+    kind is accepted, since the engine looks at the content (a WebP named .png loads).
+    """
     ext = logical.lower().rsplit(".", 1)[-1]
-    sigs = SIGNATURES.get(ext)
-    return sigs is not None and len(head) >= 4 and not head.startswith(sigs)
+    if ext not in SIGNATURES or len(head) < 4:
+        return False
+    return _EXT[ext] not in content_kinds(head)

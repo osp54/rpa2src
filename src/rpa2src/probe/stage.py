@@ -31,7 +31,9 @@ from rpa2src.vfs.safepath import resolve_inside
 ZIP_SUFFIXES = (".apk", ".aab", ".zip")
 _SCRIPTS = (".rpa", ".rpi", ".rpyc", ".rpymc", ".rpy")
 _ANDROID = re.compile(r"^(?P<prefix>(?:[^/]+/)*?assets/)(?P<x>x-)?game/")
-_ENGINE_FILES = re.compile(r"^renpy/(?:vc_version|__init__)\.py$")
+# what the version probe reads; a compiled-only engine has just the .pyc/.pyo
+_ENGINE_FILES = re.compile(
+    r"^renpy/(?:__pycache__/)?(?:vc_version|__init__)(?:\.[\w-]+)?\.py[co]?$")
 # written by the web build for its progressive downloader; not part of the game
 _WEB_ONLY = "game/renpyweb_remote_files.txt"
 

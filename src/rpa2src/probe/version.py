@@ -18,6 +18,8 @@ _VERSION_STR_RE = re.compile(
     r"""^\s*version\s*=\s*['"](?:Ren'Py\s+)?((\d+)\.(\d+)\.(\d+)[^'"]*)['"]""", re.M
 )
 _BYTES_RE = re.compile(rb"Ren'Py (\d+)\.(\d+)\.(\d+)(?:\.\d+)?")
+# vc_version.pyc of 8.x: the constant '8.5.3.26051504' (with its build number)
+_BARE_BYTES_RE = re.compile(rb"(?<![\d.])(\d+)\.(\d+)\.(\d+)\.\d{4,}(?![\d.])")
 _LOG_RE = re.compile(r"Ren'Py (\d+)\.(\d+)\.(\d+)(\.\d+)?")
 
 
@@ -107,12 +109,16 @@ def _engine_evidence(root: Path, python: int | None) -> list[Evidence]:
             out.append(Evidence("renpy/__init__.py", picked[1], picked[2], picked[0]))
             return out
     # Compiled-only engine: search the bytecode for the version string.
-    for pattern in ("__init__.py[co]", "vc_version.py[co]", "__pycache__/__init__*.pyc"):
+    for pattern in ("__init__.py[co]", "vc_version.py[co]", "__pycache__/__init__*.pyc",
+                    "__pycache__/vc_version*.pyc"):
         for p in sorted(renpy_dir.glob(pattern)):
             try:
-                m2 = _BYTES_RE.search(p.read_bytes())
+                data = p.read_bytes()
             except OSError:
                 continue
+            m2 = _BYTES_RE.search(data)
+            if m2 is None and "vc_version" in pattern:
+                m2 = _BARE_BYTES_RE.search(data)
             if m2:
                 rel = p.relative_to(root).as_posix()
                 out.append(Evidence(rel, m2.group(0).decode(), "high", _v(m2)))

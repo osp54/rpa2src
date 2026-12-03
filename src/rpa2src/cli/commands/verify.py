@@ -113,7 +113,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         n = res.count(status)
         if not n and status not in ("identical", "differs"):
             continue
-        note = "   (line numbers differ)" if status == "equivalent" else ""
+        note = "   (line numbers or layout differ)" if status == "equivalent" else ""
         c.message(f"  {color(f'{status:<11}')} {n:>5}{note}")
     for f in res.files:
         if f.status == "differs":
