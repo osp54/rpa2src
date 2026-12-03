@@ -73,10 +73,12 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | ARC010 | error | a `.rpa` with an unknown header that could not be read: probably a custom format; try `--try-harder` or `--inject` |
 | ARC011 | info | an unofficial `RPA-*` variant was read; the message says where the index and the key were found |
 | ARC012 | info | `--try-harder`: an archive with an unknown header was read heuristically (validated) |
+| ARC013 | info | an archive with an unknown header was read by a plugin |
 | ARC020 | warning | a member name is not UTF-8 and was decoded as latin-1 |
 | ARC030 | error | a member could not be extracted |
 | ARC040 | warning/info | the game installs a custom loader; files it decrypts at runtime may be unreadable offline (info when a dump is used) |
 | ARC041 | warning | files whose bytes do not match their extension (encrypted?) were copied as they are; per file in the manifest, aggregated in the summary |
+| ARC042 | info | files whose bytes did not match their extension were decoded by a plugin (`decoded_by` in the manifest) |
 
 ## VFS — file system
 
@@ -104,6 +106,7 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | RPYC032 | error | the pickle is not a `(data, statements)` pair |
 | RPYC040 | error | the file is obfuscated and no `--try-harder` strategy could read it |
 | RPYC041 | info | the file is obfuscated and was read with `--try-harder` |
+| RPYC042 | info | the file did not load as a standard `.rpyc` and was decrypted by a plugin |
 
 ## DEC — decompiler
 
@@ -149,6 +152,15 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | INJ031 | info | a script unreadable offline was replaced by the game's own copy from the dump |
 | INJ032 | info | `--dry-run`: the game is not launched |
 | INJ040 | error | `--dump` does not point to a finished dump (no `DONE` or `manifest.json`) |
+
+## PLG — plugins
+
+| Code | Level | Meaning |
+|---|---|---|
+| PLG001 | error | a `--plugin` file is missing, fails to import, has no `register(registry)` or fails in it |
+| PLG002 | warning | an installed plugin (entry point) failed to load and was skipped |
+| PLG010 | error | a plugin's archive strategy raised an exception on an archive |
+| PLG020 | warning | a plugin's post-processor failed (the project is complete without it) |
 
 ## SEC — security
 

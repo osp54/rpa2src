@@ -355,7 +355,17 @@ rpa2src plugins [--json]
 ```
 
 Shows plugins, their extension points and where they were loaded from (entry point or
-`--plugin`).
+`--plugin`). Installed plugins (packages with an entry point in the `rpa2src.plugins`
+group) load for every command; `--no-plugins` turns them off, `--plugin FILE` adds one
+from a file. A plugin that is given with `--plugin` and fails to load is an error
+(PLG001); an installed one that fails is skipped with a warning (PLG002).
+
+```
+rpa2src --plugin mygame.py convert ~/Games/MyVN-1.0-pc
+rpa2src --plugin mygame.py plugins
+```
+
+How to write one: [DESIGN §5.12](DESIGN.md#512-plugins) and the `rpa2src.plugins` module.
 
 ---
 
@@ -430,6 +440,7 @@ execute code or load plugins.
 |---|---|
 | `RPA2SRC_CONFIG` | path to the config |
 | `RPA2SRC_JOBS` | same as `--jobs` |
+| `RPA2SRC_NO_PLUGINS` | same as `--no-plugins` |
 | `RPA2SRC_CACHE_DIR` | SDK cache for `verify` (default: the platform cache dir) |
 | `RPA2SRC_LANG` | message language |
 | `NO_COLOR` | disable color |

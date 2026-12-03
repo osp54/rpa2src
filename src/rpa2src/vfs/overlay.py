@@ -131,7 +131,7 @@ def _mount_archives(vfs: GameVFS, paths: Iterable[tuple[Path, str]]) -> None:
         if src.index.note:
             standard = src.index.version.startswith("RPA-")
             vfs.diagnostics.append(dg.info(
-                "ARC011" if standard else "ARC012",
+                "ARC013" if src.index.plugin else "ARC011" if standard else "ARC012",
                 f"non-standard archive {src.index.version!r} read: {src.index.note}",
                 path=label))
         for name in src.index.lossy_names:

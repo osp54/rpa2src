@@ -52,6 +52,8 @@ class RpaIndex:
     lossy_names: list[str] = field(default_factory=list)
     # how a non-standard archive was read (deobf.archive), for the diagnostics
     note: str | None = None
+    # the plugin that read it, if any
+    plugin: str | None = None
 
     def size_of(self, name: str) -> int:
         return sum(s.size for s in self.entries[name])

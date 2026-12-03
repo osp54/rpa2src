@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from rpa2src import __version__
+from rpa2src import __version__, plugins
 from rpa2src import diagnostics as dg
 from rpa2src import events as ev
 from rpa2src.api import Game
@@ -189,7 +189,9 @@ def _names_policy(game: Game, names: Names) -> Names:
 def _make_executor(opts: ConvertOptions) -> Executor:
     if opts.executor_factory is not None:
         return opts.executor_factory(opts.jobs)
-    return ProcessPoolExecutor(max_workers=max(1, opts.jobs))
+    from rpa2src import plugins
+
+    return ProcessPoolExecutor(max_workers=max(1, opts.jobs), **plugins.executor_args())
 
 
 def _md5_of(data: bytes) -> bytes | None:
@@ -391,6 +393,7 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
                 hint="files it decrypts at runtime may be unreadable offline; see --inject"))
     result.scan = {"sl_displayables": sorted(sl_custom), "config": config_settings,
                    "custom_loaders": loaders}
+    sl_custom.update(plugins.registry().sl_displayables)
     sl_custom.update(dec_opts.get("sl_custom_names", {}))  # explicit flags win
     dec_opts["sl_custom_names"] = sl_custom
     result.timings["scan"] = time.monotonic() - t0
@@ -542,6 +545,8 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     total_bytes = sum(e.size for e, _ in jobs)
     sink(ev.stage("assets", "start", total=len(jobs), bytes_total=total_bytes))
 
+    decoders = plugins.registry().asset_decoders
+
     def copy(e: Entry, rel: str) -> dict[str, Any]:
         target = resolve_inside(game_out, rel)
         with open_entry(e) as src:
@@ -551,6 +556,13 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
         with target.open("rb") as f:
             if signature_mismatch(e.logical, f.read(16)):
                 rec["diagnostics"] = ["ARC041"]
+        if rec.get("diagnostics") and decoders:
+            decoded = _decode_asset(e.logical, target.read_bytes(), decoders)
+            if decoded is not None:
+                plugin, data = decoded
+                rec["size"], rec["sha256"] = _write_bytes(target, data)
+                rec["decoded_by"] = plugin
+                rec["diagnostics"] = ["ARC042"]
         return rec
 
     done_bytes = 0
@@ -592,9 +604,44 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     result.timings["assets"] = time.monotonic() - t0
     sink(ev.stage("assets", "done", seconds=round(result.timings["assets"], 3)))
 
+    decoded = [f for f in result.files if f.get("decoded_by")]
+    if decoded:
+        result.diagnostics.append(dg.info(
+            "ARC042", f"{len(decoded)} file(s) decoded by plugins: "
+            + ", ".join(sorted({f["decoded_by"] for f in decoded}))))
+
     # -- Assemble ------------------------------------------------------------------------
     _assemble(game, opts, result, names)
+    if not opts.dry_run:
+        _post_process(out, result)
     return result
+
+
+def _decode_asset(logical: str, data: bytes,
+                  decoders: list[tuple[str, Any]]) -> tuple[str, bytes] | None:
+    for name, decode in decoders:
+        try:
+            out = decode(logical, data)
+        except Exception:
+            continue
+        if out and not signature_mismatch(logical, out[:16]):
+            return name, out
+    return None
+
+
+def _post_process(out: Path, result: ConvertResult) -> None:
+    import json
+
+    processors = plugins.registry().post_processors
+    if not processors:
+        return
+    manifest = json.loads((out / META_DIR / "manifest.json").read_text("utf-8"))
+    for name, fn in processors:
+        try:
+            fn(out, manifest)
+        except Exception as e:
+            result.diagnostics.append(dg.warning(
+                "PLG020", f"post-processor of plugin {name} failed: {e!r}"))
 
 
 def _assemble(game: Game, opts: ConvertOptions, result: ConvertResult, names: Names) -> None:
@@ -621,6 +668,7 @@ def _assemble(game: Game, opts: ConvertOptions, result: ConvertResult, names: Na
                     "scripts": opts.scripts, "assets": opts.assets},
         "scan": result.scan,
         "dump": result.dump,
+        "plugins": [p.to_json() for p in plugins.loaded()],
         "files": result.files,
         "skipped": result.skipped,
         "shadowed": result.shadowed,

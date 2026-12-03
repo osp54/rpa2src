@@ -30,6 +30,11 @@ def render_markdown(game: Game, result: ConvertResult, names: str) -> str:
         f"- Ren'Py: **{rv.text}** (python {rv.python or '?'}, confidence {rv.confidence})",
     ]
     lines += [f"  - {e.source}: `{e.value}`" for e in rv.evidence]
+    from rpa2src import plugins
+
+    for p in plugins.loaded():
+        provides = ", ".join(p.provides) or "nothing"
+        lines.append(f"- Plugin: **{p.name}** {p.version or ''} ({p.origin}; {provides})")
     if rv.version:
         lines.append(f"- Open the project in **Ren'Py SDK {rv.text}**.")
     lines += ["", "## Summary", "", "| What | Count |", "|---|---|"]
