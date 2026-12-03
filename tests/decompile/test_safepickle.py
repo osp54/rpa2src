@@ -23,9 +23,15 @@ def _global(module: str, name: str) -> bytes:
     return b"c" + module.encode() + b"\n" + name.encode() + b"\n"
 
 
+def _v(text: str) -> bytes:
+    """Protocol-0 UNICODE opcode, escaped like pickle does (Windows paths contain \\U)."""
+    escaped = text.replace("\\", "\\u005c").replace("\n", "\\u000a")
+    return b"V" + escaped.encode("raw-unicode-escape") + b"\n"
+
+
 def _reduce_call(module: str, name: str, *args: str) -> bytes:
     """Protocol-0 pickle that calls module.name(*args) through GLOBAL + REDUCE."""
-    body = b"".join(b"V" + a.encode() + b"\n" for a in args)
+    body = b"".join(_v(a) for a in args)
     return _global(module, name) + b"(" + body + b"tR."
 
 
@@ -78,11 +84,11 @@ def test_stack_global_protocol_4_is_checked(canary):
 
 def test_inst_and_obj_opcodes_are_checked(canary):
     # INST (protocol 0) instantiates module.name(*args) directly
-    inst = b"(V" + f"touch {canary}".encode() + b"\nios\nsystem\n."
+    inst = b"(" + _v(f"touch {canary}") + b"ios\nsystem\n."
     with pytest.raises(UnsafePickleError):
         safe_loads(inst)
     # OBJ (protocol 1)
-    obj = b"(" + _global("os", "system") + b"V" + f"touch {canary}".encode() + b"\no."
+    obj = b"(" + _global("os", "system") + _v(f"touch {canary}") + b"o."
     with pytest.raises(UnsafePickleError):
         safe_loads(obj)
     assert not canary.exists()
@@ -91,7 +97,7 @@ def test_inst_and_obj_opcodes_are_checked(canary):
 def test_reconstructor_cannot_smuggle_classes(canary):
     # copyreg._reconstructor(cls, base, state) with a forbidden base
     data = (_global("copy_reg", "_reconstructor") + b"(" + _global("renpy.ast", "Node")
-            + _global("os", "system") + b"V" + f"touch {canary}".encode() + b"\ntR.")
+            + _global("os", "system") + _v(f"touch {canary}") + b"tR.")
     with pytest.raises(UnsafePickleError):
         safe_loads(data)
     assert not canary.exists()

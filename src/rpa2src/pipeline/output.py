@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import shutil
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -86,6 +87,18 @@ def prepare_output(
     return PreviousRun(manifest, done)
 
 
+def _replace(src: Path, dst: Path, attempts: int = 8) -> None:
+    """os.replace, retried on Windows where scanners briefly lock freshly written files."""
+    for i in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or i == attempts - 1:
+                raise
+            time.sleep(0.01 * 2**i)
+
+
 @contextmanager
 def atomic_writer(target: Path) -> Iterator[IO[bytes]]:
     """Write to a temp file next to ``target`` and rename it into place on success."""
@@ -95,7 +108,7 @@ def atomic_writer(target: Path) -> Iterator[IO[bytes]]:
     try:
         yield f
         f.close()
-        os.replace(tmp, target)
+        _replace(tmp, target)
     except BaseException:
         f.close()
         tmp.unlink(missing_ok=True)
