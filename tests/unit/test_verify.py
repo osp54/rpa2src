@@ -59,6 +59,14 @@ def test_compare_verdicts() -> None:
     say.constant = 2  # a screen-analysis cache old SDKs pickled into .rpyc files
     assert compare(a, b).verdict == "equivalent"
 
+    # a python block's hash covers its indentation in the file, not just the code
+    python = _find(b, "Python")
+    python.code.hashcode ^= 1
+    assert compare(a, b).verdict == "equivalent"
+    python.code.source += "\n"
+    assert compare(a, b).verdict == "differs"
+    python.code.source = python.code.source[:-1]
+
     say.what = "changed"
     c = compare(a, b)
     assert c.verdict == "differs"

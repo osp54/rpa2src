@@ -610,11 +610,34 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
             "ARC042", f"{len(decoded)} file(s) decoded by plugins: "
             + ", ".join(sorted({f["decoded_by"] for f in decoded}))))
 
+    _bytecode_shim(game, game_out, result)
+
     # -- Assemble ------------------------------------------------------------------------
     _assemble(game, opts, result, names)
     if not opts.dry_run:
         _post_process(out, result)
     return result
+
+
+def _bytecode_shim(game: Game, game_out: Path, result: ConvertResult) -> None:
+    """PRJ020: modules shipped only as .pyc need an importer the stock engine lacks."""
+    from rpa2src.project import bytecode
+
+    written = [f["path"][5:] for f in result.files
+               if f["status"] == "written" and f["path"].startswith("game/")]
+    sourceless = bytecode.bytecode_only(written)
+    if not sourceless:
+        return
+    size, sha = _write_text(game_out / bytecode.SHIM_PATH, bytecode.SHIM)
+    result.files.append({"path": f"game/{bytecode.SHIM_PATH}", "status": "written",
+                         "kind": "generated", "size": size, "sha256": sha})
+    examples = ", ".join(sourceless[:3]) + (" …" if len(sourceless) > 3 else "")
+    python = f" (Python {game.renpy.python})" if game.renpy.python else ""
+    result.diagnostics.append(dg.warning(
+        "PRJ020", f"{len(sourceless)} Python module(s) ship only as bytecode, which stock "
+        f"Ren'Py does not import: {examples}; added game/{bytecode.SHIM_PATH} to import them",
+        hint=f"the bytecode only runs in the SDK of Ren'Py {game.renpy.text}{python}; "
+        "rpa2src does not decompile Python bytecode"))
 
 
 def _decode_asset(logical: str, data: bytes,

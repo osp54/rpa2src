@@ -327,7 +327,8 @@ decompiled script's AST with the original compiled script.
   code. `--yes` confirms without asking (for CI); without a terminal and without `--yes`
   the command refuses (`IN040`).
 - Per file: `identical` (same AST, line numbers included), `equivalent` (same AST once
-  line numbers are ignored), `differs` (with the path to the first difference),
+  line numbers and layout are ignored: `PyCode.hashcode` hashes a python block with the
+  indentation it had in the file), `differs` (with the path to the first difference),
   `failed` (no compiled script produced, or it cannot be loaded) or `skipped` (no
   original found).
 - Exit code `4` if anything `differs` or `failed`; a compile error is exit code `1` and
@@ -337,7 +338,7 @@ decompiled script's AST with the original compiled script.
 $ rpa2src verify ~/Games/MyVN-1.2-pc-src --download
 Compiling with Ren'Py SDK 7.4.11 (~/.cache/rpa2src/sdk/renpy-7.4.11-sdk) …
   identical      54
-  equivalent      3   (line numbers differ)
+  equivalent      3   (line numbers or layout differ)
   differs         1
     game/chapters/ch3.rpy: stmts[118].items[2].condition
         original:   'points > 3'
