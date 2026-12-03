@@ -26,7 +26,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
 
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
-    from rpa2src.decompile import DecompileOptions, ast_json, dump_ast, load_rpyc
+    from rpa2src.decompiler import DecompileOptions, ast_json, dump_ast, load_rpyc
 
     script = load_rpyc(args.file.read_bytes(), DecompileOptions(
         permissive=args.permissive, slot=args.slot, try_harder=args.try_harder))

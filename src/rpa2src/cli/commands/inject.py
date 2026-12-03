@@ -10,7 +10,7 @@ from rpa2src import events as ev
 from rpa2src.cli.context import Context
 from rpa2src.cli.render import Console, group
 from rpa2src.errors import InputError
-from rpa2src.inject import INJECTOR, InjectOptions, inject, remove_injector
+from rpa2src.injection import INJECTOR, InjectOptions, inject, remove_injector
 
 NAME = "inject"
 HELP = "run the game once so it hands over its own scripts and files (protected games)"

@@ -49,11 +49,11 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = [
     "rpa2src.formats.*", "rpa2src.vfs.*", "rpa2src.pipeline.*", "rpa2src.probe.*",
-    "rpa2src.verify.*", "rpa2src.deobf.*", "rpa2src.inject.*", "rpa2src.plugins",
+    "rpa2src.verify.*", "rpa2src.deobf.*", "rpa2src.injection.*", "rpa2src.plugins",
 ]
 strict = true
 
 [[tool.mypy.overrides]]
 # Ported from unrpyc; typed loosely on purpose (DESIGN §4 D2).
-module = ["rpa2src.decompile", "rpa2src.decompile.*", "rpa2src.formats.safepickle"]
+module = ["rpa2src.decompiler", "rpa2src.decompiler.*", "rpa2src.formats.safepickle"]
 ignore_errors = true

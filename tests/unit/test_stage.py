@@ -9,7 +9,7 @@ import pytest
 
 from rpa2src.api import open_game
 from rpa2src.errors import InputError
-from rpa2src.inject import InjectOptions, inject
+from rpa2src.injection import InjectOptions, inject
 from rpa2src.pipeline.convert import ConvertOptions, convert
 
 

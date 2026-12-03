@@ -93,7 +93,7 @@ def plan_request(game: Game, what: What, include: list[str]) -> dict[str, Any]:
 
 
 def render_injector(dump: Path) -> str:
-    template = resources.files("rpa2src.inject").joinpath("payload.rpy").read_text("utf-8")
+    template = resources.files("rpa2src.injection").joinpath("payload.rpy").read_text("utf-8")
     path = str(dump.resolve())
     return (template
             .replace("@@DUMP_PATH@@", path.replace("\n", " "))

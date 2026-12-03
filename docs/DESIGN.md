@@ -688,29 +688,23 @@ rpa2src itself for now: they need changes in more than one stage.
 
 ### 5.13 Public API
 
+The top-level `rpa2src` package re-exports the stable names (imported lazily); the full
+reference and a runnable example are in [API.md](API.md).
+
 ```python
 import rpa2src
 
 game = rpa2src.open_game("~/Games/MyVN-1.2-pc")   # Locate + Probe + Mount, writes nothing to disk
-print(game.renpy.version, game.platform)
-
-for entry in game.vfs.walk("images/"):
-    print(entry.logical, entry.size, entry.origin)
-
-with game.vfs.open("gui/textbox.png") as fp:
-    data = fp.read()
-
-script = rpa2src.load_rpyc(game.vfs.open("script.rpyc"), profile=game.profile)
-print(rpa2src.decompile(script).text)
-
-result = rpa2src.convert(game, "MyVN-src",
-                         rpa2src.ConvertOptions(names="old-game"),
-                         on_event=print)
+with game.vfs.open("script.rpyc") as f:
+    print(rpa2src.decompile(rpa2src.load_rpyc(f.read())).text)
+result = rpa2src.convert(game, rpa2src.ConvertOptions("MyVN-src", names="old-game"))
 assert result.status in ("ok", "partial")
 ```
 
-Stability: semver for top-level `rpa2src.*` objects; everything in subpackages is
-internal until 1.0.
+Stability: semver for the names in `rpa2src.__all__` and for `rpa2src.plugins`; everything
+in subpackages is internal. `tests/unit/test_api.py` pins the list and runs the example in
+API.md. The subpackages are named `decompiler` and `injection` so that they never shadow
+the functions `rpa2src.decompile` and `rpa2src.inject`.
 
 ### 5.14 Security — threat model
 
@@ -803,12 +797,12 @@ rpa2src/
 │   ├── vfs/                   entry.py, overlay.py, safepath.py, sources/{dir,rpa,zip,tar,dump}.py
 │   ├── probe/                 locate.py, version.py, fingerprints.py
 │   ├── profiles/              base.py, renpy6.py, renpy7.py, renpy8.py, fakes/*.py
-│   ├── decompile/             loader.py, writer.py, script.py, atl.py, sl2.py, sl1.py,
+│   ├── decompiler/           loader.py, writer.py, script.py, atl.py, sl2.py, sl1.py,
 │   │                          translate.py, testcase.py, scan.py, passes/*.py
 │   ├── deobf/                 archive.py, rpyc.py
 │   ├── pipeline/              plan.py, jobs.py, runner.py, journal.py
 │   ├── project/               assemble.py, manifest.py, gitignore.py, report/{md,html}.py
-│   ├── inject/                payload.rpy (template, py2/py3), run.py (plan, launch, cleanup)
+│   ├── injection/             payload.rpy (template, py2/py3), run.py (plan, launch, cleanup)
 │   └── verify/                sdk.py, compile.py, astdiff.py
 ├── tests/                     unit/, golden/, fuzz/, e2e/, conftest.py
 ├── docs/                      DESIGN.md, CLI.md, FORMATS.md, diagnostics.md

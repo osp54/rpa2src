@@ -15,7 +15,7 @@ import pytest
 from rpa2src.api import open_game
 from rpa2src.errors import InputError, Rpa2SrcError
 from rpa2src.formats import rpa
-from rpa2src.inject import INJECTOR, InjectOptions, inject, remove_injector, render_injector
+from rpa2src.injection import INJECTOR, InjectOptions, inject, remove_injector, render_injector
 from rpa2src.pipeline.convert import ConvertOptions, convert
 from rpa2src.vfs.sources.dump import dump_input, is_dump
 
@@ -237,7 +237,7 @@ def _cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]
 
 @pytest.fixture
 def fake_launcher(monkeypatch: pytest.MonkeyPatch) -> None:
-    import rpa2src.inject.run as run
+    import rpa2src.injection.run as run
 
     monkeypatch.setattr(run, "launch_command", lambda game: [sys.executable, str(FAKE)])
 

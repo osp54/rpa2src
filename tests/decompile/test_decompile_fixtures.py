@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from rpa2src.decompile import (
+from rpa2src.decompiler import (
     DecompileError,
     DecompileOptions,
     LoadedScript,
@@ -251,7 +251,7 @@ def test_try_harder_reads_a_bare_zlib_pickle():
 def test_init_offset_only_for_engines_that_have_it() -> None:
     from pathlib import Path
 
-    from rpa2src.decompile import DecompileOptions, decompile_rpyc
+    from rpa2src.decompiler import DecompileOptions, decompile_rpyc
 
     data = (Path(__file__).parent.parent / "data" / "rpyc" / "7.4.11" / "options.rpyc").read_bytes()
     assert "init offset" in decompile_rpyc(data, DecompileOptions()).text

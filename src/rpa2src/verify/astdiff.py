@@ -35,7 +35,7 @@ class Comparison:
 
 
 def _dumper() -> Any:
-    from rpa2src.decompile.astdump import AstDumper
+    from rpa2src.decompiler.astdump import AstDumper
 
     return AstDumper(None, comparable=True)  # type: ignore[no-untyped-call]
 
@@ -53,8 +53,8 @@ def walk(
     ast: Any, *, ignore_lines: bool = False, root: str = "stmts"
 ) -> Iterator[tuple[str, str]]:
     """Leaves of ``ast`` as (path, normalized repr), in a deterministic order."""
-    from rpa2src.decompile.astdump import _MISSING
-    from rpa2src.decompile.renpycompat import PYEXPR_TYPES
+    from rpa2src.decompiler.astdump import _MISSING
+    from rpa2src.decompiler.renpycompat import PYEXPR_TYPES
 
     pyexpr_types: tuple[type, ...] = tuple(PYEXPR_TYPES)  # type: ignore[arg-type]
     dumper = _dumper()

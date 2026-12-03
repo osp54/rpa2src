@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from rpa2src import __version__
 from rpa2src import diagnostics as dg
@@ -24,6 +24,9 @@ from rpa2src.vfs.entry import ArchiveMember, Entry
 from rpa2src.vfs.overlay import GameVFS
 from rpa2src.vfs.reader import open_entry
 from rpa2src.vfs.safepath import resolve_inside, sanitize
+
+if TYPE_CHECKING:
+    from rpa2src.api import Game
 
 Layout = Literal["merged", "per-archive"]
 SCHEMA = "rpa2src.extract/1"
@@ -91,12 +94,23 @@ def plan(vfs: GameVFS, opts: ExtractOptions) -> list[_Job]:
 
 
 def extract(
-    vfs: GameVFS,
+    source: Game | GameVFS,
     opts: ExtractOptions,
     *,
-    input_root: Path,
+    input_root: Path | None = None,
     sink: ev.EventSink = ev.null_sink,
 ) -> ExtractResult:
+    """Write the files of a game (or of a bare VFS) to ``opts.output``.
+
+    ``input_root`` guards against writing into the input; it defaults to the game's root.
+    """
+    if isinstance(source, GameVFS):
+        vfs = source
+        if input_root is None:
+            raise TypeError("extract(vfs, ...) needs input_root=")
+    else:
+        vfs = source.vfs
+        input_root = input_root or source.root
     prev: PreviousRun | None = prepare_output(
         opts.output, opts.if_exists, input_root=input_root, schema=SCHEMA
     )

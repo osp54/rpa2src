@@ -1,6 +1,6 @@
 """Injection mode: the running game hands over its own scripts and files (DESIGN §5.10)."""
 
-from rpa2src.inject.run import (
+from rpa2src.injection.run import (
     INJECTOR,
     InjectOptions,
     InjectResult,

@@ -18,7 +18,7 @@ import pytest
 
 from rpa2src.api import open_game
 from rpa2src.formats import rpa
-from rpa2src.inject import INJECTOR, InjectOptions
+from rpa2src.injection import INJECTOR, InjectOptions
 from rpa2src.pipeline.convert import ConvertOptions, convert
 
 
