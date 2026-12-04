@@ -178,10 +178,10 @@ def uncompyle6_backend() -> Backend | None:
 
 
 def depyo_backend() -> Backend | None:
-    """Every Python 3 version, after uncompyle6 for 3.8 and older (``rpa2src[pyc]``)."""
+    """Every Python version; after uncompyle6, which is better at 2.7 (``rpa2src[pyc]``)."""
     if not _installed("depyo"):
         return None
-    return Backend("depyo", lambda v: v >= (3, 0), command=_runner("depyo_runner"))
+    return Backend("depyo", lambda v: True, command=_runner("depyo_runner"))
 
 
 def command_backend(cmd: str) -> Backend:
