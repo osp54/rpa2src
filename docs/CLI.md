@@ -187,7 +187,8 @@ decompiles them, then has the Python the bytecode was compiled for compile the r
 - `identical` — the same bytecode;
 - `equivalent` — the same once unreachable instructions, `NOP`s and `EXTENDED_ARG`s are
   dropped and jumps are compared by where they lead (decompilers write `else:` after a
-  `return`, and drop `pass`). Names, constants and every reachable instruction match.
+  `return`, and drop `pass`). Names, constants and every reachable instruction match
+  (except the line number a Python 3.13+ class body keeps in `__firstlineno__`).
 
 Only those modules become `.py` files (`decompiled-python` in the manifest, with the
 verdict and the decompiler). The rest stay `.pyc`, imported by `game/!rpa2src_bytecode.rpy`

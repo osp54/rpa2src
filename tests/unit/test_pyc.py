@@ -359,6 +359,7 @@ def test_pylingual_plugin(here: pyc.Interpreter, tmp_path: Path,
     b.write_bytes(a.read_bytes() + b"FAIL")
     from rpa2src.contrib import pylingual
 
+    monkeypatch.setattr(pylingual, "SUPPORTED", ((3, 6), sys.version_info[:2]))
     got = pylingual.decompile([(a, here.version), (b, here.version), (a, (2, 7))])
     assert got == {a: DECOMPILED}
     out = pyc.decompile_all([("a.pyc", a)], {here.version: here},
