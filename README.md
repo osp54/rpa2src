@@ -19,7 +19,10 @@ Supports games built with Ren'Py 6.18 and newer.
 > distributions; official and modified RPA archives; `--try-harder` for obfuscated scripts
 > and unknown archive headers; screen language 1; plugins for game-specific formats
 > (`--plugin`). Not supported: the Ren'Py 8.5+ test language (`testsuite`; such a file
-> stays a `.rpyc` in the project, which still runs).
+> stays a `.rpyc` in the project, which still runs). Game modules shipped only as Python
+> bytecode (`.pyc`) are decompiled where a decompiler manages it and the result is proven to
+> compile back to the same bytecode; the rest stay `.pyc` and still load
+> ([CLI.md](docs/CLI.md#python-bytecode)).
 >
 
 ## Install
@@ -37,6 +40,10 @@ rpa2src convert path/to/MyVN-1.0-pc        # → MyVN-1.0-pc-src/
 rpa2src verify MyVN-1.0-pc-src --download  # recompile with the same SDK, compare ASTs
 ```
 
+Games whose own Python modules ship only as `.pyc` (Ren'Py 6/7, Python 2.7): install the
+optional decompiler with `pipx install "rpa2src[pyc]"` (uncompyle6). For Ren'Py 8, pass a
+build of [pycdc](https://github.com/zrax/pycdc) with `--pyc-decompiler` (partial support).
+
 From a checkout: `pip install -e ".[dev]"`, then `pytest`.
 
 ## Documents
@@ -53,7 +60,7 @@ From a checkout: `pip install -e ".[dev]"`, then `pytest`.
 
 ## Key decisions
 
-- **Python ≥ 3.11, no runtime dependencies.** The decompiler is ported from
+- **Python ≥ 3.11, no runtime dependencies** (uncompyle6 is an optional extra). The decompiler is ported from
   [unrpyc](https://github.com/CensoredUsername/unrpyc) (MIT) with attribution;
   distributed via PyPI and standalone binaries.
 - **No `pickle.loads`** on game data — only a restricted unpickler with an allowlist.

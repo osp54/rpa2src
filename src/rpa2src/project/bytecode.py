@@ -5,7 +5,7 @@ A game whose own modules exist only as ``.pyc`` (Summertime Saga) runs because i
 carries a modified engine; the converted project would not start in a stock SDK. Convert
 then adds :data:`SHIM`, a script that imports that bytecode, so the project runs in the SDK
 of the game's Ren'Py version (bytecode only loads on the Python it was compiled for).
-Decompiling Python bytecode is out of scope (DESIGN §2).
+Convert first decompiles what it can (:mod:`rpa2src.pyc`); this covers the rest.
 """
 
 from __future__ import annotations

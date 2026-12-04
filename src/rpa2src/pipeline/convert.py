@@ -88,6 +88,9 @@ class ConvertOptions:
     dump_mode: Literal["fill", "override"] = "fill"
     auto_dump: bool = True              # pick up <input>-dump next to the game
     inject: InjectOptions | None = None  # run the game first (its output is ignored)
+    pyc: Literal["decompile", "keep"] = "decompile"  # game modules shipped as bytecode
+    pyc_decompiler: str | None = None   # a command that prints a .pyc's source
+    pyc_python: Path | None = None      # the Python to verify with (or an SDK folder)
 
 
 @dataclass
@@ -610,6 +613,7 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
             "ARC042", f"{len(decoded)} file(s) decoded by plugins: "
             + ", ".join(sorted({f["decoded_by"] for f in decoded}))))
 
+    _decompile_python(game, opts, game_out, result, sink)
     _bytecode_shim(game, game_out, result)
 
     # -- Assemble ------------------------------------------------------------------------
@@ -617,6 +621,105 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
     if not opts.dry_run:
         _post_process(out, result)
     return result
+
+
+def _decompile_python(game: Game, opts: ConvertOptions, game_out: Path, result: ConvertResult,
+                      sink: ev.EventSink) -> None:
+    """Modules shipped only as .pyc: decompile, keep what compiles back to the same code."""
+    import tempfile
+
+    from rpa2src import pyc
+    from rpa2src.project import bytecode
+
+    if opts.pyc == "keep":
+        return
+    written = {f["path"][5:]: f for f in result.files
+               if f["status"] == "written" and f["path"].startswith("game/")}
+    sourceless = bytecode.bytecode_only(written)
+    if not sourceless:
+        return
+    t0 = time.monotonic()
+    sink(ev.stage("python", "start", files=len(sourceless)))
+    files = [(rel, game_out / rel) for rel in sourceless]
+    by_version: dict[pyc.PyVersion | None, list[str]] = {}
+    for rel, path in files:
+        with path.open("rb") as f:
+            by_version.setdefault(pyc.bytecode_version(f.read(4)), []).append(rel)
+    backend_list = pyc.backends(opts.pyc_decompiler)
+    sdk_roots = pyc.cached_sdks(game.renpy.version)
+    interpreters: dict[pyc.PyVersion, pyc.Interpreter] = {}
+    for version, rels in sorted(by_version.items(), key=lambda kv: kv[0] or (0, 0)):
+        what = f"{len(rels)} Python module(s)"
+        if version is None:
+            result.diagnostics.append(dg.warning(
+                "PYC022", f"{what} are not bytecode of a Python version rpa2src knows: "
+                + ", ".join(rels[:3])))
+            continue
+        vtext = pyc.version_text(version)
+        if not any(b.supports(version) for b in backend_list):
+            result.diagnostics.append(dg.info(
+                "PYC020", f"{what} ship only as Python {vtext} bytecode, and no decompiler "
+                "for it is available; they stay bytecode",
+                hint="pip install rpa2src[pyc] (uncompyle6)" if version <= (3, 8) else
+                "pass --pyc-decompiler, e.g. a build of pycdc (partial support)"))
+            continue
+        found = pyc.find_interpreter(version, explicit=opts.pyc_python, sdk_roots=sdk_roots)
+        if found is None:
+            result.diagnostics.append(dg.info(
+                "PYC021", f"no Python {vtext} to check decompiled modules with, so {what} "
+                "stay bytecode",
+                hint="cache the game's Ren'Py SDK (`rpa2src verify --download`) or pass "
+                f"--pyc-python with a Python {vtext}"))
+            continue
+        interpreters[version] = found
+    if interpreters:
+        with tempfile.TemporaryDirectory(prefix="rpa2src-pyc-") as tmp:
+            outcomes = pyc.decompile_all(
+                [(rel, path) for rel, path in files if rel not in by_version.get(None, [])],
+                interpreters, backend_list, Path(tmp), jobs=opts.jobs,
+                progress=lambda done, total: sink(ev.progress("python", done, total)))
+        _apply_pyc_outcomes(outcomes, interpreters, written, game_out, result)
+    result.timings["python"] = time.monotonic() - t0
+    sink(ev.stage("python", "done", seconds=round(result.timings["python"], 3)))
+
+
+def _apply_pyc_outcomes(outcomes: list[Any], interpreters: dict[Any, Any],
+                        written: dict[str, dict[str, Any]], game_out: Path,
+                        result: ConvertResult) -> None:
+    attempted = [o for o in outcomes if o.version in interpreters]
+    good = [o for o in attempted if o.verdict in ("identical", "equivalent")]
+    bad = [o for o in attempted if o not in good]
+    for o in good:
+        rec = written[o.rel]
+        rel_py = o.rel[:-1]
+        size, sha = _write_text(game_out / rel_py, o.source)
+        (game_out / o.rel).unlink(missing_ok=True)
+        rec.update({"path": f"game/{rel_py}", "kind": "decompiled-python", "size": size,
+                    "sha256": sha, "verdict": o.verdict, "decompiler": o.backend})
+    for o in bad:
+        info: dict[str, Any] = {"verdict": o.verdict, "decompiler": o.backend,
+                                "detail": o.detail}
+        if o.source:
+            attempt = f"{META_DIR}/pyc/{o.rel[:-1]}"
+            _write_text(result.output / attempt, o.source)
+            info["attempt"] = attempt
+        written[o.rel]["pyc"] = info
+    if good:
+        identical = sum(o.verdict == "identical" for o in good)
+        used = ", ".join(sorted({str(o.backend) for o in good}))
+        checked = "; ".join(f"Python {'.'.join(map(str, v))} from {i.origin}"
+                            for v, i in sorted(interpreters.items()))
+        result.diagnostics.append(dg.info(
+            "PYC001", f"{len(good)} of {len(attempted)} Python module(s) decompiled into "
+            f"source that compiles back to the same bytecode ({identical} identical, "
+            f"{len(good) - identical} equivalent) with {used}; checked with {checked}"))
+    if bad:
+        examples = ", ".join(o.rel for o in bad[:3]) + (" …" if len(bad) > 3 else "")
+        result.diagnostics.append(dg.warning(
+            "PYC010", f"{len(bad)} Python module(s) could not be decompiled into source that "
+            f"compiles back to the same bytecode, so they stay bytecode: {examples}",
+            hint=f"the decompilers' attempts are in {META_DIR}/pyc/, the reasons in the "
+            "manifest"))
 
 
 def _bytecode_shim(game: Game, game_out: Path, result: ConvertResult) -> None:
@@ -637,7 +740,7 @@ def _bytecode_shim(game: Game, game_out: Path, result: ConvertResult) -> None:
         "PRJ020", f"{len(sourceless)} Python module(s) ship only as bytecode, which stock "
         f"Ren'Py does not import: {examples}; added game/{bytecode.SHIM_PATH} to import them",
         hint=f"the bytecode only runs in the SDK of Ren'Py {game.renpy.text}{python}; "
-        "rpa2src does not decompile Python bytecode"))
+        "--pyc in docs/CLI.md tells how to get source"))
 
 
 def _decode_asset(logical: str, data: bytes,

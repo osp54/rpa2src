@@ -53,12 +53,16 @@ build, or just `game/` with `.rpa`/`.rpyc` files.
 
 ### 1.2 Non-goals for v1
 
-- Decompiling Python bytecode (`.pyc`/`.pyo` game modules) — detection and a plugin
-  extension point only. A stock engine imports only `.py` from the game directory, so a
-  game that ships its modules as bytecode alone runs on a modified engine (Summertime
-  Saga); `convert` then adds `game/!rpa2src_bytecode.rpy`, a `python early` importer for
-  that bytecode (`!` makes it the first script loaded), so the project runs in the SDK of
-  the game's own version (`PRJ020`).
+- Decompiling Python bytecode reliably. A stock engine imports only `.py` from the game
+  directory, so a game that ships its modules as bytecode alone runs on a modified engine
+  (Summertime Saga). `convert` decompiles such modules with whatever decompiler is
+  available (uncompyle6 for Python 2.7, an external command such as pycdc, plugins) and
+  keeps a module's source only if the game's own Python compiles it back to the same
+  bytecode (`PYC001`); no decompiler is bundled or maintained by rpa2src, and none
+  handles every module. The rest stay `.pyc`, and `convert` adds
+  `game/!rpa2src_bytecode.rpy`, a `python early` importer for that bytecode (`!` makes it
+  the first script loaded), so the project runs in the SDK of the game's own version
+  (`PRJ020`).
 - Building distributions — the Ren'Py SDK does that. Packaging settings (`build.archive`,
   `build.classify`) are recovered anyway in the decompiled `options.rpy`.
 - Copying the engine (`renpy/`, `lib/`) into the project — developers work in the SDK; we
@@ -668,6 +672,7 @@ registry:
 | `add_rpyc_decryptor` | `fn(data) -> bytes \| None` | a compiled script that does not load: return a standard RPC2 or legacy file (RPYC042) |
 | `add_sl_displayable` | `(name, displayable, children)` | a creator-defined screen statement, like `--sl-displayable` (explicit flags win) |
 | `add_asset_decoder` | `fn(logical, data) -> bytes \| None` | files whose bytes do not match their extension; the result must match it (ARC042) |
+| `add_pyc_decompiler` | `fn(path, version) -> str \| None` | Python source for a sourceless `.pyc` (`version` is the bytecode's `(major, minor)`); tried before `--pyc-decompiler` and uncompyle6, and kept only if it compiles back to the same bytecode (PYC001) |
 | `add_post_processor` | `fn(project_dir, manifest)` | after `convert` assembled the project: formatter, asset conversion, a custom report |
 
 ```python

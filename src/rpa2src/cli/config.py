@@ -20,7 +20,9 @@ ENV = "RPA2SRC_CONFIG"
 #: keys that would run code or skip a safety confirmation
 FORBIDDEN = {"plugin": "plugins are only loaded from the command line or installed packages",
              "yes": "running game code is only confirmed on the command line",
-             "config": "a config cannot include another config"}
+             "config": "a config cannot include another config",
+             "pyc_decompiler": "programs are only named on the command line",
+             "pyc_python": "programs are only named on the command line"}
 #: options that also have an environment variable, which wins over the config
 ENV_OVERRIDES = {"jobs": "RPA2SRC_JOBS", "no_plugins": "RPA2SRC_NO_PLUGINS"}
 

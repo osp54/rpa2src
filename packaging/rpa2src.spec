@@ -6,7 +6,9 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 a = Analysis(
     ["entry.py"],
     # payload.rpy (the injector template) and other package data
-    datas=collect_data_files("rpa2src"),
+    # pyc/verifier.py is also data: it runs in the game's Python (verifier_script())
+    datas=collect_data_files("rpa2src")
+    + collect_data_files("rpa2src", include_py_files=True, includes=["pyc/verifier.py"]),
     # modules imported lazily (rpa2src.__getattr__, CLI commands, plugins)
     hiddenimports=collect_submodules("rpa2src"),
     excludes=["tkinter", "unittest", "pydoc", "test"],

@@ -49,6 +49,16 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
                      help="fill: the dump only replaces what offline could not read")
     inj.add_argument("--no-dump", action="store_true",
                      help="ignore a dump found next to the game")
+    py = p.add_argument_group("Python modules shipped only as bytecode (.pyc)")
+    py.add_argument("--pyc", choices=["decompile", "keep"], default="decompile",
+                    help="decompile them where the source can be proven to match "
+                         "(default), or keep the bytecode")
+    py.add_argument("--pyc-decompiler", metavar="CMD",
+                    help="a program that prints the source of the .pyc it is given "
+                         "({} stands for the file), e.g. pycdc")
+    py.add_argument("--pyc-python", type=Path, metavar="PATH",
+                    help="the Python to check decompiled modules with, or a Ren'Py SDK "
+                         "(default: cached SDKs, then pythonX.Y on PATH)")
     add_decompile_options(p)
     add_selectors(p)
 
@@ -74,6 +84,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         report=args.report, git=args.git, dry_run=args.dry_run, reproducible=args.reproducible,
         selector=selector_from(args), decompile=decompile_options(args),
         dump=args.dump, dump_mode=args.dump_mode, auto_dump=not args.no_dump,
+        pyc=args.pyc, pyc_decompiler=args.pyc_decompiler, pyc_python=args.pyc_python,
     )
     if args.inject:
         if args.dump is not None:
@@ -141,6 +152,12 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
               f"   {t.get('decompile', 0):.1f}s")
     c.message(f"  {ok} Assets      {group(assets)} files · {human_size(abytes)}"
               f"   {t.get('assets', 0):.1f}s")
+    if "python" in t:
+        pyd = res.count("written", "decompiled-python")
+        left = sum(1 for f in res.files if "pyc" in f)
+        c.message(f"  {warn if left else ok} Python      {pyd} decompiled"
+                  + (f" · {left} kept as bytecode" if left else "")
+                  + f"   {t['python']:.1f}s")
     c.message(f"  {ok} Assemble    manifest · report · .gitignore")
     c.message()
     c.message(f"Done in {time.monotonic() - t0:.1f}s"
