@@ -31,6 +31,9 @@ Extension points (all optional):
   not match their extension (encrypted assets); returns the decoded bytes.
 - ``add_post_processor(fn)``: ``fn(project_dir, manifest)`` after ``convert`` assembled
   the project (formatters, asset conversion, extra reports).
+- ``add_pyc_decompiler(fn)``: ``fn(path, version) -> str | None`` turns a game module that
+  ships only as bytecode (``.pyc``/``.pyo``; ``version`` is the Python ``(major, minor)``)
+  into source. The source is only used if it compiles back into the same bytecode.
 
 Plugins are loaded again in worker processes, so they must be importable there (a file
 path or an installed package, not an object defined in ``__main__``).
@@ -59,6 +62,7 @@ ArchiveStrategy = Callable[[BinaryIO, int, bytes], "RpaIndex | None"]
 RpycDecryptor = Callable[[bytes], "bytes | None"]
 AssetDecoder = Callable[[str, bytes], "bytes | None"]
 PostProcessor = Callable[[Path, dict[str, Any]], None]
+PycDecompiler = Callable[[Path, tuple[int, int]], "str | None"]
 
 
 class PluginError(Rpa2SrcError):
@@ -84,6 +88,7 @@ class Registry:
     sl_displayables: dict[str, tuple[str, str]] = field(default_factory=dict)
     asset_decoders: list[tuple[str, AssetDecoder]] = field(default_factory=list)
     post_processors: list[tuple[str, PostProcessor]] = field(default_factory=list)
+    pyc_decompilers: list[tuple[str, PycDecompiler]] = field(default_factory=list)
     _current: Plugin | None = None
 
     def _note(self, what: str) -> str:
@@ -111,9 +116,12 @@ class Registry:
     def add_post_processor(self, fn: PostProcessor) -> None:
         self.post_processors.append((self._note("post-processor"), fn))
 
+    def add_pyc_decompiler(self, fn: PycDecompiler) -> None:
+        self.pyc_decompilers.append((self._note("pyc decompiler"), fn))
+
     def __bool__(self) -> bool:
         return bool(self.archive_strategies or self.rpyc_decryptors or self.sl_displayables
-                    or self.asset_decoders or self.post_processors)
+                    or self.asset_decoders or self.post_processors or self.pyc_decompilers)
 
 
 _registry = Registry()

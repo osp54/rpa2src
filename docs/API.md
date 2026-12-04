@@ -58,7 +58,7 @@ game.close()                                 # removes the unpacked copy of a zi
 | Name | |
 |---|---|
 | `convert(game, ConvertOptions, sink=None) -> ConvertResult` | The `convert` command. `sink` receives `Event`s (progress, diagnostics). |
-| `ConvertOptions(output, ...)` | One field per `convert` option: `if_exists`, `jobs`, `scripts`, `assets`, `prefer_source`, `names`, `keep_shadowed`, `script_version`, `report`, `git`, `dry_run`, `reproducible`, `selector`, `decompile` (a dict of `DecompileOptions` fields), `dump`, `dump_mode`, `auto_dump`, `inject` (`InjectOptions`). |
+| `ConvertOptions(output, ...)` | One field per `convert` option: `if_exists`, `jobs`, `scripts`, `assets`, `prefer_source`, `names`, `keep_shadowed`, `script_version`, `report`, `git`, `dry_run`, `reproducible`, `selector`, `decompile` (a dict of `DecompileOptions` fields), `dump`, `dump_mode`, `auto_dump`, `inject` (`InjectOptions`), `pyc` (`"decompile"` or `"keep"`), `pyc_decompiler` (a command), `pyc_python` (an interpreter or SDK folder). |
 | `ConvertResult` | `.status` (`"ok"` or `"partial"`), `.files` (as in the manifest), `.skipped`, `.shadowed`, `.diagnostics`, `.count(status, kind=None)`. |
 | `extract(game, ExtractOptions, sink=None) -> ExtractResult` | The `extract` command. |
 | `ExtractOptions(output, layout="merged", if_exists="fail", jobs=4, selector=Selector())` | |

@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install -e ".[dev,pyc]"
       - uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/../rpa2src-cache/sdk
@@ -59,3 +59,4 @@ jobs:
           tests/decompile/test_decompile_roundtrip.py
           tests/unit/test_verify.py::test_verify_real_sdk
           tests/inject/test_inject_sdk.py
+          tests/unit/test_pyc.py::test_uncompyle6_python27

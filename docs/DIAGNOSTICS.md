@@ -17,6 +17,7 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 | `RPYC` | the compiled-script container and its pickle |
 | `DEC` | the decompiler |
 | `PRJ` | project assembly |
+| `PYC` | Python modules shipped as bytecode (decompiling and checking them) |
 | `INJ` | injection mode |
 | `PLG` | plugins |
 | `SEC` | security: refused pickle content |
@@ -142,7 +143,21 @@ Codes are never reused for a different meaning. Gaps in the numbering are reserv
 |---|---|---|
 | PRJ005 | warning | two files map to the same output path (extract); the second is skipped |
 | PRJ010 | info | a shipped `.rpy` does not match its `.rpyc`; the decompiled version is used and the shipped one kept in `.rpa2src/stale-sources/` |
-| PRJ020 | warning | the game's own Python modules ship only as bytecode (`.pyc`/`.pyo`), which a stock engine does not import (the build carries a modified one); `game/!rpa2src_bytecode.rpy` is added to import them. The bytecode only loads on the Python of the game's Ren'Py version |
+| PRJ020 | warning | the game's own Python modules ship only as bytecode (`.pyc`/`.pyo`), which a stock engine does not import (the build carries a modified one); `game/!rpa2src_bytecode.rpy` is added to import them. The bytecode only loads on the Python of the game's Ren'Py version. Raised for what is left once `--pyc decompile` has run (PYC001) |
+
+## PYC — Python bytecode
+
+Modules a game ships only as `.pyc` are decompiled (`--pyc decompile`, the default), and a
+module's source is used only when the Python it was compiled for turns it back into the
+same bytecode. See `--pyc` in [CLI.md](CLI.md).
+
+| Code | Level | Meaning |
+|---|---|---|
+| PYC001 | info | modules decompiled and checked, with how many are `identical` and `equivalent`, the decompilers and the Python that checked them. They are written as `.py` in place of the `.pyc` |
+| PYC010 | warning | modules no decompiler turned into source that compiles back to the same bytecode; they stay `.pyc`. The best attempt is in `.rpa2src/pyc/`, the reason in the manifest entry's `pyc` field |
+| PYC020 | info | no decompiler supports this Python version (uncompyle6 is optional and covers up to 3.8; pass `--pyc-decompiler` for newer); the modules stay bytecode |
+| PYC021 | info | no interpreter of the bytecode's Python version was found to check decompiled source with (none in the cached SDKs, none on `PATH`, no `--pyc-python`); the modules stay bytecode |
+| PYC022 | warning | `.pyc` files whose magic number is not a Python version rpa2src knows; left as they are |
 
 ## INJ — injection mode
 

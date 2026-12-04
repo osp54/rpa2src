@@ -146,6 +146,9 @@ rpa2src convert <input> [-o DIR] [options] [selectors]
 | `--init-offset {auto,on,off}` | `auto` | see `decompile` |
 | `--sl-displayable NAME=SPEC` | | see `decompile`; repeatable |
 | `--line-layout {preserve,compact}` | `preserve` | see `decompile` |
+| `--pyc {decompile,keep}` | `decompile` | Python modules the game ships only as `.pyc`: decompile them and keep the source of each one that compiles back to the same bytecode ([below](#python-bytecode)); `keep` — leave them as bytecode |
+| `--pyc-decompiler CMD` | | an extra decompiler, tried before uncompyle6: a program that prints the source of the `.pyc` it is given; `{}` stands for the file, otherwise it is appended (e.g. `pycdc`) |
+| `--pyc-python PATH` | auto | the Python that checks the decompiled source: an interpreter, or a Ren'Py SDK folder. Default: the cached SDK of the game's version, then any SDK in the cache, then `pythonX.Y` on `PATH` |
 | `--report {md,json,none}` | `md` | report in `.rpa2src/`: `report.md`, or `report.json` (schema `rpa2src.report/1`) |
 | `--git` | | `git init` and an initial commit |
 | `--dry-run` | | print the plan and exit |
@@ -174,6 +177,32 @@ Report: ~/Games/MyVN-1.2-pc-src/.rpa2src/report.md
 
 While the command runs, the stage lines are live progress bars; when it finishes they are
 replaced by summary lines.
+
+#### Python bytecode
+
+Some games ship their own Python modules only as `.pyc` (Summertime Saga does). Convert
+decompiles them, then has the Python the bytecode was compiled for compile the result
+(it never runs it) and compares the code objects, ignoring line numbers and file names:
+
+- `identical` — the same bytecode;
+- `equivalent` — the same once unreachable instructions, `NOP`s and `EXTENDED_ARG`s are
+  dropped and jumps are compared by where they lead (decompilers write `else:` after a
+  `return`, and drop `pass`). Names, constants and every reachable instruction match.
+
+Only those modules become `.py` files (`decompiled-python` in the manifest, with the
+verdict and the decompiler). The rest stay `.pyc`, imported by `game/!rpa2src_bytecode.rpy`
+(PRJ020), with the best attempt in `.rpa2src/pyc/` and the reason in the manifest.
+
+| Ren'Py | Python | Decompiler |
+|---|---|---|
+| 6.18–7.x | 2.7 | uncompyle6: `pip install "rpa2src[pyc]"` (not in the standalone binaries) |
+| 8.0–8.3 | 3.9 | `--pyc-decompiler` (e.g. [pycdc](https://github.com/zrax/pycdc)) — few modules pass |
+| 8.4+ | 3.12 | `--pyc-decompiler` (e.g. pycdc) — partial |
+
+Plugins can add decompilers too (`add_pyc_decompiler`, [API.md](API.md)). The checking
+interpreter is the one in the game's Ren'Py SDK: `rpa2src verify --download` caches it.
+Expect a share, not all, of the modules: in our tests uncompyle6 verified 55 of 120 Ren'Py
+7.4 engine modules, and pycdc 49 of 498 Summertime Saga modules (Python 3.12).
 
 ### extract
 
@@ -433,7 +462,7 @@ sl_displayable = ["my_bar=my_bar-0", "hud=hud-many"]
 ```
 
 Precedence: CLI arguments > environment variables > config > defaults. The config cannot
-execute code or load plugins.
+execute code, load plugins or name programs to run (`pyc_decompiler`, `pyc_python`).
 
 ## Environment variables
 
