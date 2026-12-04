@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -63,23 +62,41 @@ class _Job:
     renamed: bool
 
 
-def _source_dir(e: Entry) -> str:
-    # "rpa:game/images.rpa" -> "images.rpa"; "dir:game" -> "_loose"
-    if e.source_id.startswith("rpa:"):
-        return sanitize(e.source_id[4:].rsplit("/", 1)[-1])[0]
-    return "_loose"
+def _source_dirs(entries: list[Entry]) -> dict[str, str]:
+    """A folder per source for ``--layout per-archive``, unique even when archives share
+    a name: ``images.rpa``, else ``chapter1/images.rpa``, else ``images.rpa-2``."""
+    labels = sorted({e.source_id[4:] for e in entries if e.source_id.startswith("rpa:")})
+    base = {lab: sanitize(lab.rsplit("/", 1)[-1])[0] for lab in labels}
+    counts: dict[str, int] = {}
+    for b in base.values():
+        counts[b.lower()] = counts.get(b.lower(), 0) + 1
+    dirs: dict[str, str] = {}
+    used = {"_loose"}
+    for lab in labels:
+        name = base[lab]
+        if counts[name.lower()] > 1:
+            name = sanitize(lab[5:] if lab.startswith("game/") else lab)[0]
+        candidate, n = name, 1
+        while candidate.lower() in used:
+            n += 1
+            candidate = f"{name}-{n}"
+        used.add(candidate.lower())
+        dirs["rpa:" + lab] = candidate
+    return dirs
 
 
 def plan(vfs: GameVFS, opts: ExtractOptions) -> list[_Job]:
-    entries: Iterable[Entry]
-    entries = vfs.walk() if opts.layout == "merged" else (e for e, _ in vfs.all_entries())
+    entries: list[Entry]
+    entries = list(vfs.walk()) if opts.layout == "merged" else [
+        e for e, _ in vfs.all_entries()]
+    dirs = _source_dirs(entries) if opts.layout == "per-archive" else {}
     jobs: list[_Job] = []
     for e in entries:
         if not opts.selector.matches(e):
             continue
         rel, renamed = sanitize(e.logical)
         if opts.layout == "per-archive":
-            rel = f"{_source_dir(e)}/{rel}"
+            rel = f"{dirs.get(e.source_id, '_loose')}/{rel}"
         jobs.append(_Job(e, rel, renamed))
 
     # Sequential reads: group by archive, order by offset.

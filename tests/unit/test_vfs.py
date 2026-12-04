@@ -75,3 +75,20 @@ def test_resolve_inside_symlink(tmp_path: Path) -> None:
 def test_resolve_inside_rejects(tmp_path: Path, bad: str) -> None:
     with pytest.raises(ValueError):
         resolve_inside(tmp_path, bad)
+
+
+def test_prefix_counts_in_the_length(tmp_path: Path) -> None:
+    """Ren'Py's SubFile: (offset, length, prefix) is the prefix and length-len(prefix) bytes."""
+    import pickle
+    import zlib
+
+    game = tmp_path / "game"
+    game.mkdir()
+    (game / "a.rpa").write_bytes(b"0123456789")
+    (game / "a.rpi").write_bytes(zlib.compress(pickle.dumps(
+        {"x.txt": [(2, 7, b"AB")], "short.txt": [(0, 1, b"XYZ")]}, 2)))
+    vfs = mount(game, label_root=tmp_path)
+    assert vfs.open("x.txt").read() == b"AB23456"
+    assert vfs.open("short.txt").read() == b"X"
+    entry = vfs.get("x.txt")
+    assert entry is not None and entry.size == 7

@@ -14,7 +14,7 @@ class _MemberReader(io.RawIOBase):
         self._f = member.archive.open("rb", buffering=0)
         self._segments = member.segments
         self._seg = 0
-        self._pos = 0  # position inside current segment (prefix + data)
+        self._pos = 0  # position inside current segment (prefix + data, `size` in all)
 
     def readable(self) -> bool:
         return True
@@ -23,11 +23,12 @@ class _MemberReader(io.RawIOBase):
         view = memoryview(buf).cast("B")
         while self._seg < len(self._segments):
             seg = self._segments[self._seg]
-            if self._pos < len(seg.prefix):
-                chunk = seg.prefix[self._pos : self._pos + len(view)]
+            prefix = seg.prefix[: seg.size]
+            if self._pos < len(prefix):
+                chunk = prefix[self._pos : self._pos + len(view)]
             else:
-                off = self._pos - len(seg.prefix)
-                want = min(len(view), seg.length - off)
+                off = self._pos - len(prefix)
+                want = min(len(view), seg.data_length - off)
                 chunk = b""
                 if want > 0:
                     self._f.seek(seg.offset + off)

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import IO, Any, Literal
 
 from rpa2src.errors import InputError
+from rpa2src.vfs.safepath import resolve_inside
 
 IfExists = Literal["fail", "resume", "overwrite"]
 META_DIR = ".rpa2src"
@@ -69,7 +70,10 @@ def prepare_output(
         )
     if policy == "overwrite":
         for f in manifest.get("files", []):
-            p = out / f["path"]
+            try:  # the manifest is data: never follow it out of the output folder
+                p = resolve_inside(out, str(f["path"]))
+            except (KeyError, TypeError, ValueError):
+                continue
             if p.is_file() and not p.is_symlink():
                 p.unlink()
         shutil.rmtree(out / META_DIR, ignore_errors=True)

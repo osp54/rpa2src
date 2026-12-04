@@ -38,11 +38,12 @@ def build_game(root: Path, *, version: str = "7.4.11") -> Path:
         "images/bg park.png": b"\x89PNG\r\n\x1a\nZZWINS",
         "Images/Eileen.PNG": b"\x89PNG\r\n\x1a\nEILEEN",
     }, version=rpa.RPA2))
-    # RPA-1.0 pair: index in old.rpi, data in old.rpa
-    data = b"OLDDATA-1" + b"OLDDATA-2"
+    # RPA-1.0 pair: index in old.rpi, data in old.rpa. A prefix counts in the length, as
+    # in Ren'Py's SubFile: (9, 13, b"PFX:") is "PFX:" and the 9 bytes at offset 9.
+    data = b"OLDDATA-1" + b"OLDDATA-2" + b"NEXT"
     (game / "old.rpa").write_bytes(data)
     (game / "old.rpi").write_bytes(zlib.compress(pickle.dumps(
-        {"old/one.txt": [(0, 9)], "old/two.txt": [(9, 9, b"PFX:")]}, 2)))
+        {"old/one.txt": [(0, 9)], "old/two.txt": [(9, 13, b"PFX:")]}, 2)))
     return root
 
 
