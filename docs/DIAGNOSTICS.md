@@ -155,7 +155,7 @@ same bytecode. See `--pyc` in [CLI.md](CLI.md).
 |---|---|---|
 | PYC001 | info | modules decompiled and checked, with how many are `identical` and `equivalent`, the decompilers and the Python that checked them. They are written as `.py` in place of the `.pyc` |
 | PYC010 | warning | modules no decompiler turned into source that compiles back to the same bytecode; they stay `.pyc`. The best attempt is in `.rpa2src/pyc/`, the reason in the manifest entry's `pyc` field |
-| PYC020 | info | no decompiler supports this Python version (uncompyle6 is optional and covers up to 3.8; pass `--pyc-decompiler` for newer); the modules stay bytecode |
+| PYC020 | info | no decompiler supports this Python version: the optional ones (`rpa2src[pyc]`: uncompyle6, depyo) are not installed, or this is a standalone binary, and there is no `--pyc-decompiler`; the modules stay bytecode |
 | PYC021 | info | no interpreter of the bytecode's Python version was found to check decompiled source with (none in the cached SDKs, none on `PATH`, no `--pyc-python`); the modules stay bytecode |
 | PYC022 | warning | `.pyc` files whose magic number is not a Python version rpa2src knows; left as they are |
 

@@ -161,12 +161,27 @@ class Backend:
     function: Callable[[Path, PyVersion], str | None] | None = None
 
 
+def _runner(module: str) -> Callable[[Path], list[str]]:
+    # -P: the current directory is not put on sys.path, so nothing there shadows a package
+    return lambda p: [sys.executable, "-P", "-m", f"rpa2src.pyc.{module}", str(p)]
+
+
+def _installed(package: str) -> bool:
+    return not getattr(sys, "frozen", False) and importlib.util.find_spec(package) is not None
+
+
 def uncompyle6_backend() -> Backend | None:
-    if getattr(sys, "frozen", False) or importlib.util.find_spec("uncompyle6") is None:
+    """Python 2.7 to 3.8 (``pip install rpa2src[pyc]``)."""
+    if not _installed("uncompyle6"):
         return None
-    return Backend("uncompyle6", lambda v: v <= (3, 8),
-                   command=lambda p: [sys.executable, "-m", "rpa2src.pyc.uncompyle6_runner",
-                                      str(p)])
+    return Backend("uncompyle6", lambda v: v <= (3, 8), command=_runner("uncompyle6_runner"))
+
+
+def depyo_backend() -> Backend | None:
+    """Every Python 3 version, after uncompyle6 for 3.8 and older (``rpa2src[pyc]``)."""
+    if not _installed("depyo"):
+        return None
+    return Backend("depyo", lambda v: v >= (3, 0), command=_runner("depyo_runner"))
 
 
 def command_backend(cmd: str) -> Backend:
@@ -189,9 +204,7 @@ def backends(command: str | None) -> list[Backend]:
            for name, fn in plugins.registry().pyc_decompilers]
     if command:
         out.append(command_backend(command))
-    u6 = uncompyle6_backend()
-    if u6:
-        out.append(u6)
+    out += [b for b in (uncompyle6_backend(), depyo_backend()) if b]
     return out
 
 

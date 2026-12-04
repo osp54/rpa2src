@@ -185,7 +185,7 @@ def test_convert(make_game: Callable[..., Path], tmp_path: Path) -> None:
     plugins.load((), entry_points=False)
     res = convert(open_game(root), ConvertOptions(tmp_path / "none", pyc_python=Path(
         sys.executable)))
-    if pyc.uncompyle6_backend() is None or sys.version_info[:2] > (3, 8):
+    if not any(b.supports(sys.version_info[:2]) for b in pyc.backends(None)):
         assert "PYC020" in {d.code for d in res.diagnostics}
 
 
@@ -269,3 +269,33 @@ def test_runner_reports_errors(tmp_path: Path) -> None:
     proc = subprocess.run([sys.executable, "-m", "rpa2src.pyc.uncompyle6_runner", str(bad)],
                           capture_output=True, text=True, timeout=120, check=False)
     assert proc.returncode != 0
+
+
+# -- depyo (Python 3) ----------------------------------------------------------------------
+
+needs_depyo = pytest.mark.skipif(pyc.depyo_backend() is None, reason="depyo is not installed")
+
+
+@needs_depyo
+def test_depyo_running_python(here: pyc.Interpreter, tmp_path: Path) -> None:
+    """depyo decompiles this Python's own bytecode, and the result is checked."""
+    source = ("import os\n\n\ndef f(x, y=2):\n    if x:\n        return y\n"
+              "    return os.sep * x\n")
+    files = [("m.pyc", _pyc(source, tmp_path / "in" / "m.pyc"))]
+    backend = pyc.depyo_backend()
+    assert backend is not None
+    (out,) = pyc.decompile_all(files, {here.version: here}, [backend], tmp_path / "work")
+    assert out.verdict in ("identical", "equivalent"), (out.detail, out.source)
+
+
+@needs_depyo
+@pytest.mark.parametrize("data", [b"garbage", importlib.util.MAGIC_NUMBER + bytes(12) + b"c"])
+def test_depyo_runner_fails_cleanly(tmp_path: Path, data: bytes) -> None:
+    """A file depyo cannot read: an error and an exit, no hang, nothing written."""
+    bad = tmp_path / "in" / "bad.pyc"
+    bad.parent.mkdir()
+    bad.write_bytes(data)
+    proc = subprocess.run([sys.executable, "-P", "-m", "rpa2src.pyc.depyo_runner", str(bad)],
+                          capture_output=True, timeout=60, check=False, cwd=tmp_path)
+    assert proc.returncode != 0 and not proc.stdout
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["bad.pyc", "in"]
