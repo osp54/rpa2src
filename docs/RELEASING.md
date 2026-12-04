@@ -6,7 +6,9 @@ Releases are built by `.github/workflows/release.yml` from a tag.
    every supported SDK).
 2. Set the version in `pyproject.toml` **and** `src/rpa2src/__init__.py` (`1.0.0`,
    `1.1.0rc1`, …) and commit.
-3. Tag and push: `git tag v1.0.0 && git push origin v1.0.0`.
+3. Tag and push: `git tag v1.0.0 && git push origin v1.0.0`. Or publish a release on
+   github.com with a new tag `v1.0.0` on `main` (tick "Set as a pre-release" for a version
+   with letters); the workflow then adds the files to that release.
 
 The workflow then:
 
