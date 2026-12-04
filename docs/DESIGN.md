@@ -662,7 +662,9 @@ linters), stable across versions and documented in `docs/diagnostics.md`.
 ### 5.12 Plugins
 
 Plugins are loaded through entry points in the `rpa2src.plugins` group (installed as
-regular packages) or explicitly with `--plugin path.py`. A plugin is a module with
+regular packages) or explicitly with `--plugin path.py` (or `--plugin package.module`).
+`rpa2src.contrib` holds plugins that ship with rpa2src but load only when asked for
+(`rpa2src.contrib.pylingual`). A plugin is a module with
 `register(registry)` (and optionally `NAME`, `VERSION`); `register` adds functions to the
 registry:
 
@@ -673,6 +675,7 @@ registry:
 | `add_sl_displayable` | `(name, displayable, children)` | a creator-defined screen statement, like `--sl-displayable` (explicit flags win) |
 | `add_asset_decoder` | `fn(logical, data) -> bytes \| None` | files whose bytes do not match their extension; the result must match it (ARC042) |
 | `add_pyc_decompiler` | `fn(path, version) -> str \| None` | Python source for a sourceless `.pyc` (`version` is the bytecode's `(major, minor)`); tried before `--pyc-decompiler` and the built-in decompilers, and kept only if it compiles back to the same bytecode (PYC001) |
+| `add_pyc_batch_decompiler` | `fn([(path, version), ...]) -> {path: source}` | a decompiler that is slow to start (a model to load); called once, after all the others, with the modules none of them got right; same check |
 | `add_post_processor` | `fn(project_dir, manifest)` | after `convert` assembled the project: formatter, asset conversion, a custom report |
 
 ```python

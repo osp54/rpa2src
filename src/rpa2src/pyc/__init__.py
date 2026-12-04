@@ -11,10 +11,12 @@ Backends, tried in this order until one verifies:
 - plugins (``Registry.add_pyc_decompiler``);
 - ``--pyc-decompiler CMD``: any program that prints the source of the file it is given,
   such as ``pycdc`` (Python 3.9-3.12, partly);
-- ``uncompyle6`` when it is installed (``pip install rpa2src[pyc]``): Python 2.7 bytecode,
-  that is Ren'Py 6 and 7.
+- ``uncompyle6`` and ``depyo`` when they are installed (``pip install rpa2src[pyc]``):
+  uncompyle6 for Python 2.7 (Ren'Py 6 and 7), depyo for every version;
+- batch plugins (``Registry.add_pyc_batch_decompiler``), once, on whatever is left: a
+  decompiler that is slow to start, such as :mod:`rpa2src.contrib.pylingual`.
 
-Every backend runs in its own process per file, with a time limit.
+The built-in backends run in their own process per file, with a time limit.
 """
 
 from __future__ import annotations
@@ -159,6 +161,8 @@ class Backend:
     #: a command line for one file, or a callable returning the source
     command: Callable[[Path], list[str]] | None = None
     function: Callable[[Path, PyVersion], str | None] | None = None
+    #: or a callable given every file at once, returning ``{path: source}``
+    batch: Callable[[list[tuple[Path, PyVersion]]], dict[Path, str]] | None = None
 
 
 def _runner(module: str) -> Callable[[Path], list[str]]:
@@ -205,6 +209,8 @@ def backends(command: str | None) -> list[Backend]:
     if command:
         out.append(command_backend(command))
     out += [b for b in (uncompyle6_backend(), depyo_backend()) if b]
+    out += [Backend(name, lambda v: True, batch=fn)
+            for name, fn in plugins.registry().pyc_batch_decompilers]
     return out
 
 
@@ -238,6 +244,20 @@ def _run_backend(backend: Backend, path: Path, version: PyVersion,
         err = proc.stderr.decode("utf-8", "replace").strip().splitlines()
         return None, (err[-1] if err else f"exit code {proc.returncode}")[:300]
     return text, ""
+
+
+def _run_batch(backend: Backend, batch: list[Outcome], paths: dict[str, Path]
+               ) -> list[tuple[Outcome, str | None, str]]:
+    assert backend.batch is not None
+    try:
+        texts = backend.batch([(paths[o.rel], o.version) for o in batch if o.version])
+    except Exception as e:
+        return [(o, None, f"{type(e).__name__}: {e}"[:300]) for o in batch]
+    out: list[tuple[Outcome, str | None, str]] = []
+    for o in batch:
+        text = texts.get(paths[o.rel])
+        out.append((o, text, "") if text and text.strip() else (o, None, "no source"))
+    return out
 
 
 def verifier_script() -> str:
@@ -296,7 +316,9 @@ def decompile_all(files: list[tuple[str, Path]], interpreters: dict[PyVersion, I
 
         attempts: dict[PyVersion, list[tuple[Outcome, Path, str]]] = {}
         with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-            for o, text, err in pool.map(run, batch):
+            results_iter = (_run_batch(backend, batch, paths) if backend.batch is not None
+                            else pool.map(run, batch))
+            for o, text, err in results_iter:
                 if text is None:
                     if o.verdict == "unsupported":
                         o.verdict, o.backend, o.detail = "failed", backend.name, err

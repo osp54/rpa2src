@@ -41,7 +41,9 @@ rpa2src verify MyVN-1.0-pc-src --download  # recompile with the same SDK, compar
 ```
 
 Games whose own Python modules ship only as `.pyc`: install the optional decompilers with
-`pipx install "rpa2src[pyc]"` (uncompyle6 for Python 2.7, depyo for Python 3 and as a fallback).
+`pipx install "rpa2src[pyc]"` (uncompyle6 for Python 2.7, depyo for Python 3 and as a fallback);
+for the modules they miss, the optional PyLingual plugin (`--plugin rpa2src.contrib.pylingual`,
+[CLI.md](docs/CLI.md#python-bytecode)).
 
 From a checkout: `pip install -e ".[dev]"`, then `pytest`.
 

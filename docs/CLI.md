@@ -38,7 +38,7 @@ other command executes game code.
 | `--config FILE` | `$RPA2SRC_CONFIG` | TOML with defaults ([§Config](#config)) |
 | `--log-file FILE` | | full debug-level log |
 | `--no-plugins` | | don't load plugins |
-| `--plugin FILE` | | load a plugin from a file (repeatable; **executes code**) |
+| `--plugin FILE\|MODULE` | | load a plugin from a file or an importable module (repeatable; **executes code**) |
 | `-h, --help`, `--version` | | |
 
 ## What `<input>` can be
@@ -198,15 +198,31 @@ The decompilers come with `pip install "rpa2src[pyc]"` (not in the standalone bi
 [depyo](https://github.com/skuznetsov/depyo.py) for Python 3 (and for 2.7 what uncompyle6
 cannot do). Each module goes to one
 decompiler after another until one produces source that checks out:
-`--pyc-decompiler` and plugins (`add_pyc_decompiler`, [API.md](API.md)) first, then
-uncompyle6, then depyo. Both built-in ones run in a separate process per module, which
-writes nothing but the source.
+plugins (`add_pyc_decompiler`, [API.md](API.md)) and `--pyc-decompiler` first, then
+uncompyle6, then depyo, then batch plugins (`add_pyc_batch_decompiler`) on what is left.
+Both built-in ones run in a separate process per module, which writes nothing but the
+source.
 
 | Ren'Py | Python | Verified in our tests |
 |---|---|---|
 | 6.18–7.x | 2.7 | 58 of 120 Ren'Py 7.4 engine modules (uncompyle6, then depyo) |
 | 8.0–8.3 | 3.9 | 14 of 156 Ren'Py 8.3 engine modules (depyo) |
-| 8.4+ | 3.12 | 210 of 498 Summertime Saga modules (depyo); 249 with a patched pycdc as `--pyc-decompiler` |
+| 8.4+ | 3.12 | 210 of 498 Summertime Saga modules (depyo); 249 with a patched pycdc as `--pyc-decompiler`; 429 with PyLingual on top |
+
+For what is left, [PyLingual](https://github.com/syssec-utd/pylingual) (Python 3.6–3.13,
+GPLv3) does best by far, but it is heavy: PyTorch, about 2.5 GB of models from Hugging
+Face, ~25 s to load them and ~10 s a module on a CPU. rpa2src ships a plugin for it that
+runs it once, after the other decompilers, on the modules they did not get right:
+
+```sh
+uv tool install git+https://github.com/syssec-utd/pylingual   # Python 3.12+
+rpa2src --plugin rpa2src.contrib.pylingual convert ~/Games/SomeVN-pc
+```
+
+`RPA2SRC_PYLINGUAL` names its command when `pylingual` is not on PATH, and
+`RPA2SRC_PYLINGUAL_TIMEOUT` sets the seconds allowed per module (default 300). The models
+are fetched on first use; `HF_HUB_OFFLINE=1` keeps it offline after that. PyLingual runs
+as a program of its own, so the plugin works from the standalone binaries too.
 
 The checking interpreter is the one in the game's Ren'Py SDK: `rpa2src verify --download`
 caches it.
@@ -394,7 +410,7 @@ rpa2src plugins [--json]
 Shows plugins, their extension points and where they were loaded from (entry point or
 `--plugin`). Installed plugins (packages with an entry point in the `rpa2src.plugins`
 group) load for every command; `--no-plugins` turns them off, `--plugin FILE` adds one
-from a file. A plugin that is given with `--plugin` and fails to load is an error
+from a file and `--plugin package.module` one from an importable module. A plugin that is given with `--plugin` and fails to load is an error
 (PLG001); an installed one that fails is skipped with a warning (PLG002).
 
 ```
@@ -479,6 +495,8 @@ execute code, load plugins or name programs to run (`pyc_decompiler`, `pyc_pytho
 | `RPA2SRC_JOBS` | same as `--jobs` |
 | `RPA2SRC_NO_PLUGINS` | same as `--no-plugins` |
 | `RPA2SRC_CACHE_DIR` | SDK cache for `verify` (default: the platform cache dir) |
+| `RPA2SRC_PYLINGUAL` | command for the PyLingual plugin (default: `pylingual` on PATH) |
+| `RPA2SRC_PYLINGUAL_TIMEOUT` | seconds PyLingual may spend on one module (default 300) |
 | `NO_COLOR` | disable color |
 
 ## Drag and drop onto `rpa2src.exe` (Windows)
