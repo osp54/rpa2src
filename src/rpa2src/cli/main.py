@@ -61,8 +61,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="TOML file with option defaults (default: $RPA2SRC_CONFIG)")
     g.add_argument("--log-file", type=Path, default=argparse.SUPPRESS, metavar="FILE",
                    help="write a full debug log to FILE")
-    g.add_argument("--plugin", action="append", default=argparse.SUPPRESS, metavar="FILE",
-                   help="load a plugin module (repeatable; runs its code: trust it)")
+    g.add_argument("--plugin", action="append", default=argparse.SUPPRESS, metavar="FILE|MODULE",
+                   help="load a plugin file or module (repeatable; runs its code: trust it)")
     g.add_argument("--no-plugins", action="store_true", default=argparse.SUPPRESS,
                    help="do not load installed plugins")
 

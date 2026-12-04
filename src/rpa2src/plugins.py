@@ -15,7 +15,8 @@ A plugin is a Python module (or an installed package exposing an entry point in 
     def register(reg):
         reg.add_rpyc_decryptor(decrypt)
 
-Load it with ``rpa2src --plugin my_game_plugin.py convert ...``. Installed plugins load
+Load it with ``rpa2src --plugin my_game_plugin.py convert ...`` (or give the name of an
+importable module, such as ``rpa2src.contrib.pylingual``). Installed plugins load
 automatically; ``--no-plugins`` turns them off. A plugin is executable code with your
 privileges: only use plugins you trust.
 
@@ -34,6 +35,9 @@ Extension points (all optional):
 - ``add_pyc_decompiler(fn)``: ``fn(path, version) -> str | None`` turns a game module that
   ships only as bytecode (``.pyc``/``.pyo``; ``version`` is the Python ``(major, minor)``)
   into source. The source is only used if it compiles back into the same bytecode.
+- ``add_pyc_batch_decompiler(fn)``: ``fn(files) -> {path: source}`` for a decompiler that
+  is slow to start (one that loads a model, say). It is called once, after every other
+  decompiler, with the ``(path, version)`` of each module none of them got right.
 
 Plugins are loaded again in worker processes, so they must be importable there (a file
 path or an installed package, not an object defined in ``__main__``).
@@ -63,6 +67,7 @@ RpycDecryptor = Callable[[bytes], "bytes | None"]
 AssetDecoder = Callable[[str, bytes], "bytes | None"]
 PostProcessor = Callable[[Path, dict[str, Any]], None]
 PycDecompiler = Callable[[Path, tuple[int, int]], "str | None"]
+PycBatchDecompiler = Callable[[list[tuple[Path, tuple[int, int]]]], dict[Path, str]]
 
 
 class PluginError(Rpa2SrcError):
@@ -89,6 +94,7 @@ class Registry:
     asset_decoders: list[tuple[str, AssetDecoder]] = field(default_factory=list)
     post_processors: list[tuple[str, PostProcessor]] = field(default_factory=list)
     pyc_decompilers: list[tuple[str, PycDecompiler]] = field(default_factory=list)
+    pyc_batch_decompilers: list[tuple[str, PycBatchDecompiler]] = field(default_factory=list)
     _current: Plugin | None = None
 
     def _note(self, what: str) -> str:
@@ -119,9 +125,13 @@ class Registry:
     def add_pyc_decompiler(self, fn: PycDecompiler) -> None:
         self.pyc_decompilers.append((self._note("pyc decompiler"), fn))
 
+    def add_pyc_batch_decompiler(self, fn: PycBatchDecompiler) -> None:
+        self.pyc_batch_decompilers.append((self._note("pyc decompiler"), fn))
+
     def __bool__(self) -> bool:
         return bool(self.archive_strategies or self.rpyc_decryptors or self.sl_displayables
-                    or self.asset_decoders or self.post_processors or self.pyc_decompilers)
+                    or self.asset_decoders or self.post_processors or self.pyc_decompilers
+                    or self.pyc_batch_decompilers)
 
 
 _registry = Registry()
@@ -139,7 +149,7 @@ def loaded() -> list[Plugin]:
 
 
 def specs() -> tuple[tuple[str, ...], bool]:
-    """What to load in a worker process: (plugin file paths, use entry points)."""
+    """What to load in a worker process: (plugin files and modules, use entry points)."""
     return _specs
 
 
@@ -178,6 +188,25 @@ def _load_file(path: Path) -> None:
     _register(module, str(path), path.stem)
 
 
+def _is_module_name(spec: str) -> bool:
+    return (not spec.endswith(".py") and "/" not in spec and "\\" not in spec
+            and all(part.isidentifier() for part in spec.split(".")))
+
+
+def _load_module(name: str) -> None:
+    try:
+        module = importlib.import_module(name)
+    except Exception as e:
+        raise PluginError(f"plugin module {name} failed to import: {e!r}") from e
+    _register(module, f"module {name}", name.rsplit(".", 1)[-1])
+
+
+def _spec(p: str) -> str:
+    if _is_module_name(p) and not Path(p).exists():
+        return p
+    return str(Path(p).expanduser().resolve())
+
+
 def load(paths: tuple[str, ...] | list[str] = (), *, entry_points: bool = True) -> list[Plugin]:
     """Reset the registry and load plugins: installed ones (entry points) and files.
 
@@ -188,7 +217,7 @@ def load(paths: tuple[str, ...] | list[str] = (), *, entry_points: bool = True) 
     _registry = Registry()
     _loaded.clear()
     warnings.clear()
-    _specs = (tuple(str(Path(p).expanduser().resolve()) for p in paths), entry_points)
+    _specs = (tuple(_spec(p) for p in paths), entry_points)
     if entry_points:
         for ep in importlib.metadata.entry_points(group=GROUP):
             try:
@@ -196,7 +225,10 @@ def load(paths: tuple[str, ...] | list[str] = (), *, entry_points: bool = True) 
             except Exception as e:
                 warnings.append(f"plugin {ep.name} ({ep.value}) was not loaded: {e}")
     for p in _specs[0]:
-        _load_file(Path(p))
+        if _is_module_name(p) and not Path(p).exists():
+            _load_module(p)
+        else:
+            _load_file(Path(p))
     return loaded()
 
 

@@ -68,6 +68,7 @@ module = [
     "rpa2src.formats.*", "rpa2src.vfs.*", "rpa2src.pipeline.*", "rpa2src.probe.*",
     "rpa2src.verify.*", "rpa2src.deobf.*", "rpa2src.injection.*", "rpa2src.plugins",
     "rpa2src.pyc", "rpa2src.pyc.uncompyle6_runner", "rpa2src.pyc.depyo_runner",
+    "rpa2src.contrib.*",
 ]
 strict = true
 

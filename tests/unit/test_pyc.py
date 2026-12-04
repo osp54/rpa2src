@@ -299,3 +299,75 @@ def test_depyo_runner_fails_cleanly(tmp_path: Path, data: bytes) -> None:
                           capture_output=True, timeout=60, check=False, cwd=tmp_path)
     assert proc.returncode != 0 and not proc.stdout
     assert sorted(p.name for p in tmp_path.rglob("*")) == ["bad.pyc", "in"]
+
+
+def test_batch_backend(here: pyc.Interpreter, tmp_path: Path) -> None:
+    """A batch decompiler is called once, with only what the others left."""
+    files = [(name, _pyc(ORIGINAL, tmp_path / "in" / name))
+             for name in ("good.pyc", "left.pyc", "lost.pyc")]
+    first = pyc.Backend("first", lambda v: True, function=_decompiler(
+        {"good.pyc": ORIGINAL}))
+    calls: list[list[str]] = []
+
+    def batch(items: list[tuple[Path, tuple[int, int]]]) -> dict[Path, str]:
+        calls.append([p.name for p, _ in items])
+        return {p: ORIGINAL for p, _ in items if p.name == "left.pyc"}
+
+    last = pyc.Backend("last", lambda v: True, batch=batch)
+    out = {o.rel: o for o in pyc.decompile_all(files, {here.version: here}, [first, last],
+                                                tmp_path / "work")}
+    assert calls == [["left.pyc", "lost.pyc"]]
+    assert (out["left.pyc"].verdict, out["left.pyc"].backend) == ("identical", "last")
+    assert out["lost.pyc"].verdict == "failed"
+
+    def broken(items: list[tuple[Path, tuple[int, int]]]) -> dict[Path, str]:
+        raise RuntimeError("no model")
+
+    out = {o.rel: o for o in pyc.decompile_all(
+        files, {here.version: here}, [pyc.Backend("b", lambda v: True, batch=broken)],
+        tmp_path / "work2")}
+    assert out["left.pyc"].detail == "RuntimeError: no model"
+
+
+FAKE_PYLINGUAL = '''
+import sys
+from pathlib import Path
+args = sys.argv[1:]
+out, src = Path(args[args.index("-o") + 1]), Path(args[-1])
+out.mkdir(parents=True, exist_ok=True)
+(Path.cwd() / "args.txt").write_text(" ".join(args))
+for p in sorted(src.glob("*.pyc")):
+    if p.read_bytes().endswith(b"FAIL"):
+        continue
+    (out / ("decompiled_" + p.stem + ".py")).write_text(%r)
+'''
+
+
+def test_pylingual_plugin(here: pyc.Interpreter, tmp_path: Path,
+                          monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = tmp_path / "fake_pylingual.py"
+    fake.write_text(FAKE_PYLINGUAL % DECOMPILED)
+    monkeypatch.setenv("RPA2SRC_PYLINGUAL", f"{sys.executable} -S {fake}")
+    monkeypatch.setenv("RPA2SRC_PYLINGUAL_TIMEOUT", "7")
+    loaded = plugins.load(["rpa2src.contrib.pylingual"], entry_points=False)
+    assert [(p.name, p.origin) for p in loaded] == [
+        ("pylingual", "module rpa2src.contrib.pylingual")]
+    assert [b.name for b in pyc.backends(None)][-1] == "pylingual"
+
+    a = _pyc(ORIGINAL, tmp_path / "in" / "a.pyc")
+    b = tmp_path / "in" / "b.pyc"
+    b.write_bytes(a.read_bytes() + b"FAIL")
+    from rpa2src.contrib import pylingual
+
+    got = pylingual.decompile([(a, here.version), (b, here.version), (a, (2, 7))])
+    assert got == {a: DECOMPILED}
+    out = pyc.decompile_all([("a.pyc", a)], {here.version: here},
+                            [pyc.Backend("pylingual", lambda v: True,
+                                         batch=pylingual.decompile)], tmp_path / "work")
+    assert out[0].verdict == "equivalent"
+
+
+def test_pylingual_plugin_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RPA2SRC_PYLINGUAL", "no-such-pylingual-here")
+    with pytest.raises(plugins.PluginError, match="PyLingual not found"):
+        plugins.load(["rpa2src.contrib.pylingual"], entry_points=False)
