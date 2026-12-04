@@ -68,3 +68,13 @@ def test_zlib_limit() -> None:
     with pytest.raises(LimitExceeded):
         zlibsafe.decompress(bomb, limit=100)
     assert zlibsafe.decompress(bomb, limit=10_000) == b"\0" * 10_000
+
+
+def test_renpy8_pyexpr_keeps_its_column() -> None:
+    from rpa2src.formats import safepickle
+
+    cls = safepickle._PyExprNew
+    expr = cls("a + 1", "script.rpy", 12, 3, 0xBEEF, 8)
+    assert (str(expr), expr.linenumber, expr.py, expr.hashcode, expr.column) == (
+        "a + 1", 12, 3, 0xBEEF, 8)
+    assert cls("x", "f", 1).column is None

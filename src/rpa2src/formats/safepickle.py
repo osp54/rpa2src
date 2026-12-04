@@ -578,7 +578,7 @@ class _PyExprNew(FakeStrict, str):
         self.linenumber = linenumber
         self.py = py
         self.hashcode = hashcode
-        self.column = None
+        self.column = column
         return self
 
     def __getnewargs__(self):  # type: ignore[no-untyped-def]

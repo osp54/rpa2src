@@ -225,6 +225,8 @@ class AstDumper:
             return _MISSING
         if key == 'col_offset':
             return 0  # TODO maybe make this match?
+        if key == 'column':
+            return 0  # a PyExpr's column depends on the layout of the source
         if (key == 'lineno' and type(ast).__module__ in ('_ast', 'ast')
                 and type(ast).__name__ not in _PY2_STATEMENTS):
             # screen language 1 code is a Python 2 AST: statements keep their lines when

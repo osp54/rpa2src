@@ -64,6 +64,15 @@ def test_skip_scripts_and_selectors(game_root: Path, tmp_path: Path) -> None:
     assert reasons["script.rpyc"] == "scripts-skipped"
     assert not any(f["path"].endswith(".rpyc") for f in res.files)
 
+    # a shipped source next to a skipped .rpyc is still copied
+    (game_root / "game" / "script.rpy").write_text("label start:\n    return\n")
+    res = convert(open_game(game_root), ConvertOptions(tmp_path / "p3", scripts="skip"))
+    assert "game/script.rpy" in {f["path"] for f in res.files}
+    assert (tmp_path / "p3/game/script.rpy").read_text().startswith("label start")
+    res = convert(open_game(game_root), ConvertOptions(
+        tmp_path / "p4", scripts="keep-rpyc", selector=Selector(exclude=["*.rpyc"])))
+    assert "game/script.rpy" in {f["path"] for f in res.files}
+
 
 def test_dry_run_writes_nothing(game_root: Path, tmp_path: Path) -> None:
     out = tmp_path / "proj"
@@ -146,3 +155,74 @@ def test_decompile_real_scripts_in_process_pool(tmp_path: Path) -> None:
     # statement names for save compatibility
     assert (out / "old-game/script.rpyc").read_bytes() == (DATA / "script.rpyc").read_bytes()
     assert not list((out / "game").rglob("*.rpyc"))
+
+
+def test_force_archives_decompiles_the_archive_copy(tmp_path: Path,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """config.force_archives: the archive's script.rpyc is the one the game runs."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from rpa2src.formats import rpa
+    from rpa2src.pipeline import scripts as sj
+
+    real_scan = sj.scan_job
+
+    def scan(logical: str, data: bytes, opts: dict) -> sj.ScanOutcome:  # type: ignore[type-arg]
+        so = real_scan(logical, data, opts)
+        so.config_settings["config.force_archives"] = "True"
+        return so
+
+    monkeypatch.setattr(sj, "scan_job", scan)
+    root = tmp_path / "Forced-pc"
+    (root / "renpy").mkdir(parents=True)
+    (root / "renpy" / "vc_version.py").write_text("version = '8.6.2.26112614'\n")
+    game = root / "game"
+    game.mkdir()
+    (game / "scripts.rpa").write_bytes(rpa.write_archive(
+        {"script.rpyc": (DATA / "script.rpyc").read_bytes()}))
+    (game / "script.rpyc").write_bytes((DATA / "eight.rpyc").read_bytes())  # loose, loses
+
+    out = tmp_path / "proj"
+    res = convert(open_game(root), ConvertOptions(
+        out, jobs=1, executor_factory=lambda n: ThreadPoolExecutor(n)))
+    assert "VFS020" in {d.code for d in res.diagnostics}
+    rec = next(f for f in res.files if f["path"] == "game/script.rpy")
+    assert rec["origin"]["source"] == "rpa:game/scripts.rpa"
+    text = (out / "game/script.rpy").read_text()
+    assert "label greet(name, times=1):" in text and "corpus_layer" not in text
+
+
+@pytest.mark.parametrize(("names", "path"), [("inplace", "game/script.rpyc"),
+                                             ("old-game", "old-game/script.rpyc")])
+def test_names_copies_are_recorded(tmp_path: Path, names: str, path: str) -> None:
+    """The .rpyc kept for statement names is in the manifest and not git-ignored."""
+    from rpa2src.formats import rpa
+
+    root = tmp_path / "Names-pc"
+    (root / "renpy").mkdir(parents=True)
+    (root / "renpy" / "vc_version.py").write_text("version = '8.6.2.26112614'\n")
+    (root / "game").mkdir()
+    (root / "game" / "scripts.rpa").write_bytes(rpa.write_archive(
+        {"script.rpyc": (DATA / "script.rpyc").read_bytes()}))
+    out = tmp_path / "proj"
+    res = convert(open_game(root), ConvertOptions(out, jobs=1, names=names))  # type: ignore[arg-type]
+    rec = next(f for f in res.files if f["path"] == path)
+    assert rec["kind"] == "names"
+    assert (out / path).read_bytes() == (DATA / "script.rpyc").read_bytes()
+    assert path in {f["path"] for f in _manifest(out)["files"]}
+    if names == "inplace":
+        assert f"!{path}" in (out / ".gitignore").read_text()
+
+
+def test_overwrite_stays_inside_the_output(game_root: Path, tmp_path: Path) -> None:
+    """--if-exists overwrite deletes only files inside the output, whatever the manifest says."""
+    out = tmp_path / "proj"
+    game = open_game(game_root)
+    convert(game, ConvertOptions(out, scripts="keep-rpyc"))
+    victim = tmp_path / "important.txt"
+    victim.write_text("keep me")
+    m = _manifest(out)
+    m["files"] += [{"path": "../important.txt"}, {"path": str(victim)}, {"path": None}, {}]
+    (out / ".rpa2src" / "manifest.json").write_text(json.dumps(m))
+    res = convert(game, ConvertOptions(out, scripts="keep-rpyc", if_exists="overwrite"))
+    assert res.status == "ok" and victim.read_text() == "keep me"

@@ -372,3 +372,22 @@ def test_pylingual_plugin_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RPA2SRC_PYLINGUAL", "no-such-pylingual-here")
     with pytest.raises(plugins.PluginError, match="PyLingual not found"):
         plugins.load(["rpa2src.contrib.pylingual"], entry_points=False)
+
+
+def test_verify_timeout_and_missing_interpreter(tmp_path: Path) -> None:
+    compiled = _pyc(ORIGINAL, tmp_path / "mod.pyc")
+    py = tmp_path / "mod.py"
+    py.write_text(ORIGINAL)
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time\ntime.sleep(30)\n")
+
+    class Slow(pyc.Interpreter):
+        def run(self, args, *, timeout, cwd=None):  # type: ignore[no-untyped-def,override]
+            return super().run([str(slow)], timeout=timeout, cwd=cwd)
+
+    got = pyc.verify(Slow(Path(sys.executable), sys.version_info[:2], "slow"),
+                     [(compiled, py)], timeout=1)
+    assert got[py.resolve()] == ("ERROR", "the check timed out after 1s")
+    gone = pyc.Interpreter(tmp_path / "no-python", sys.version_info[:2], "gone")
+    status, detail = pyc.verify(gone, [(compiled, py)])[py.resolve()]
+    assert status == "ERROR" and detail.startswith("gone did not run")

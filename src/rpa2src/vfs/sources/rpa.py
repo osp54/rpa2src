@@ -54,7 +54,7 @@ def _plugin_index(f: BinaryIO, size: int, head: bytes) -> rpa.RpaIndex | None:
             continue
         for entry, segs in index.entries.items():
             for s in segs:
-                if s.offset < 0 or s.length < 0 or s.offset + s.length > size:
+                if s.offset < 0 or s.length < 0 or s.offset + s.data_length > size:
                     raise FormatError(f"plugin {name}: entry {entry!r} points outside the "
                                       "archive", code="ARC004")
         index.plugin = name

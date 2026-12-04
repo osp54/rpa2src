@@ -108,8 +108,8 @@ def _score(f: BinaryIO, index: rpa.RpaIndex) -> tuple[int, int]:
         f.seek(first.offset)
         head = first.prefix + f.read(16)
         matches += any(head.startswith(s) for s in sigs)
-    spans = sorted((s.offset, s.offset + s.length) for segs in index.entries.values()
-                   for s in segs if s.length)
+    spans = sorted((s.offset, s.offset + s.data_length) for segs in index.entries.values()
+                   for s in segs if s.data_length)
     overlaps = sum(1 for a, b in pairwise(spans) if b[0] < a[1])
     return matches, -overlaps
 

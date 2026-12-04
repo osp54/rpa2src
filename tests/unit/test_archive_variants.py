@@ -45,7 +45,8 @@ def contents(data: bytes) -> dict[str, bytes]:
     idx = archive.read_index(io.BytesIO(data), len(data))
     out = {}
     for name, segs in idx.entries.items():
-        out[name] = b"".join(s.prefix + data[s.offset:s.offset + s.length] for s in segs)
+        out[name] = b"".join(s.prefix[:s.size] + data[s.offset:s.offset + s.data_length]
+                               for s in segs)
     return out
 
 

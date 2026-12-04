@@ -34,13 +34,24 @@ MAX_ENTRIES = 2_000_000
 
 @dataclass(frozen=True)
 class Segment:
+    """A piece of a member: ``prefix`` then bytes from the file at ``offset``.
+
+    As in Ren'Py (``SubFile``), rpatool and unrpa, ``length`` counts the prefix too: the
+    file holds ``length - len(prefix)`` bytes of it.
+    """
+
     offset: int
     length: int
     prefix: bytes = b""
 
     @property
     def size(self) -> int:
-        return len(self.prefix) + self.length
+        return max(0, self.length)
+
+    @property
+    def data_length(self) -> int:
+        """How many bytes are read from the file at ``offset``."""
+        return max(0, self.length - len(self.prefix))
 
 
 @dataclass
@@ -153,7 +164,7 @@ def parse_index(
                     raise FormatError(f"archive entry {name!r} has a bad prefix", code="ARC003")
             if offset < 0 or length < 0:
                 raise FormatError(f"archive entry {name!r} has a negative offset", code="ARC004")
-            if archive_size is not None and offset + length > archive_size:
+            if archive_size is not None and offset + max(0, length - len(prefix)) > archive_size:
                 raise FormatError(
                     f"archive entry {name!r} points past the end of the archive", code="ARC004"
                 )

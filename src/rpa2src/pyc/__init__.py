@@ -275,14 +275,22 @@ def verify(interpreter: Interpreter, pairs: list[tuple[Path, Path]],
         script.write_text(verifier_script(), "utf-8")
         listing = Path(tmp) / "pairs.txt"
         listing.write_text("".join(f"{a}\t{b}\n" for a, b in pairs), "utf-8")
-        proc = interpreter.run([str(script), str(listing)], timeout=timeout, cwd=Path(tmp))
+        try:
+            proc = interpreter.run([str(script), str(listing)], timeout=timeout, cwd=Path(tmp))
+            stdout, stderr = proc.stdout, proc.stderr
+        except subprocess.TimeoutExpired as e:  # keep what was checked before the limit
+            stdout = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) \
+                else (e.stdout or "")
+            stderr = f"the check timed out after {timeout:.0f}s"
+        except OSError as e:
+            stdout, stderr = "", f"{interpreter.origin} did not run: {e}"
     out: dict[Path, tuple[str, str]] = {}
-    for line in proc.stdout.splitlines():
+    for line in stdout.splitlines():
         parts = line.split("\t")
         if len(parts) == 3:
             out[Path(parts[1])] = (parts[0], parts[2])
     for _pyc, py in pairs:
-        out.setdefault(py, ("ERROR", (proc.stderr.strip().splitlines() or ["no result"])[-1]))
+        out.setdefault(py, ("ERROR", (stderr.strip().splitlines() or ["no result"])[-1]))
     return out
 
 

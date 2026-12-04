@@ -132,7 +132,7 @@ rpa2src convert <input> [-o DIR] [options] [selectors]
 | `--scripts {decompile,keep-rpyc,skip}` | `decompile` | `keep-rpyc` — just carry the `.rpyc` over |
 | `--assets {extract,skip}` | `extract` | `skip` — scripts only (e.g. for translation) |
 | `--prefer-source {auto,always,never}` | `auto` | use an original `.rpy` instead of decompiling; `auto` — if its MD5 matches the `.rpyc` |
-| `--names {auto,old-game,inplace,off}` | `auto` | where to put the original `.rpyc` files so statement names and saves stay compatible |
+| `--names {auto,old-game,inplace,off}` | `auto` | where to put the original `.rpyc` files so statement names and saves stay compatible (kind `names` in the manifest) |
 | `--keep-shadowed` | | keep shadowed copies in `.rpa2src/shadowed/` |
 | `--script-version {keep,drop}` | `keep` | `script_version.txt` turns on the engine's compatibility mode |
 | `--renpy-version VER` | auto | override the detected version and profile |
@@ -231,13 +231,13 @@ caches it.
 ### extract
 
 ```
-rpa2src extract <input | archive.rpa ...> [-o DIR] [--layout {merged,per-archive}]
+rpa2src extract <input | archive.rpa> [-o DIR] [--layout {merged,per-archive}]
                 [--if-exists ...] [selectors]
 ```
 
 - `merged` (default) — as the game sees it: one copy of each file under the overlay rules.
 - `per-archive` — each archive into its own folder `<archive name>/…`, including shadowed
-  copies.
+  copies; archives that share a name keep their folder too (`chapter1/images.rpa/…`).
 - Default output is `<input>-extracted`. Everything is extracted, `.rpyc` included; use
   selectors to narrow it down.
 

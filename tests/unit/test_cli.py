@@ -119,3 +119,31 @@ def test_decompile_cli_prescans_screen_statements(
 
     code, out, _ = run(capsys, "ast", str(data / "options.rpyc"))
     assert code == 0 and "renpy.ast.Init" in out
+
+
+def test_extract_per_archive_same_names(game_root: Path, tmp_path: Path,
+                                        capsys: pytest.CaptureFixture[str]) -> None:
+    """Two archives called data.rpa each get a folder; nothing is lost as a collision."""
+    from rpa2src.formats import rpa
+    from rpa2src.pipeline.extract import _source_dirs
+    from rpa2src.vfs.entry import Entry, LooseFile
+
+    for d in ("a", "b"):
+        (game_root / "game" / d).mkdir()
+        (game_root / "game" / d / "data.rpa").write_bytes(
+            rpa.write_archive({"x.txt": d.encode()}))
+    out = tmp_path / "out"
+    code, _, _ = run(capsys, "extract", str(game_root), "-o", str(out),
+                     "--layout", "per-archive", "--include", "x.txt")
+    assert code == 0
+    assert (out / "a" / "data.rpa" / "x.txt").read_bytes() == b"a"
+    assert (out / "b" / "data.rpa" / "x.txt").read_bytes() == b"b"
+
+    def entry(source: str) -> Entry:
+        return Entry("x", "x", 0, LooseFile(Path("x")), source)
+
+    assert _source_dirs([entry("rpa:data.rpa"), entry("rpa:data.rpa"),
+                         entry("rpa:other/data.rpa"), entry("rpa:game/scripts.rpa"),
+                         entry("dir:game")]) == {
+        "rpa:data.rpa": "data.rpa", "rpa:other/data.rpa": "other/data.rpa",
+        "rpa:game/scripts.rpa": "scripts.rpa"}

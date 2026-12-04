@@ -168,6 +168,11 @@ def make_plan(vfs: GameVFS, opts: ConvertOptions) -> _Plan:
             plan.assets.append((e, sanitize(e.logical)[0]))
         else:
             plan.skipped.append({"logical": e.logical, "reason": "assets-skipped"})
+    # a source whose .rpyc was skipped or not selected is copied as it is
+    kept = {e.key for e in plan.scripts}
+    for key in [k for k in plan.sources if k not in kept]:
+        e = plan.sources.pop(key)
+        plan.loose_sources.append((e, sanitize(e.logical)[0]))
     return plan
 
 
@@ -411,8 +416,16 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
         if dump_dir is not None:
             dump = vfs.apply_dump(DumpSource(dump_dir).entries(),
                                   override=opts.dump_mode == "override")
+        before = {e.key: e for e in plan.scripts}
         plan = make_plan(vfs, opts)
         _swap_scripts(plan, vfs, dump, substituted)
+        # scripts whose winner changed: read (and scan) the copy the game will load
+        for e in plan.scripts:
+            if e.key in substituted or before.get(e.key) == e:
+                continue
+            script_bytes[e.key] = _read(e)
+            if opts.scripts == "decompile":
+                scans[e.key] = sj.scan_job(e.logical, script_bytes[e.key], dec_opts)
     if dump:
         _swap_assets(plan, vfs, dump, result)
 
@@ -527,17 +540,24 @@ def convert(game: Game, opts: ConvertOptions, sink: ev.EventSink = ev.null_sink)
                              original_bytes)
 
         # Statement names for save compatibility (DESIGN D6).
+        names_record: dict[str, Any] | None = None
         if record["status"] == "written" and record["kind"] != "compiled" and names != "off":
             base = rel_src + "c"
             if names == "old-game":
+                npath = f"old-game/{base}"
                 tgt = resolve_inside(out / "old-game", base)
-                _write_bytes(tgt, data)
             else:
-                tgt = resolve_inside(game_out, paths.claim(base, e.logical)[0])
-                _write_bytes(tgt, data)
+                nrel = paths.claim(base, e.logical)[0]
+                npath = f"game/{nrel}"
+                tgt = resolve_inside(game_out, nrel)
+            nsize, nsha = _write_bytes(tgt, data)
+            names_record = {"path": npath, "status": "written", "kind": "names", "size": nsize,
+                            "sha256": nsha, "origin": _origin(e), "diagnostics": []}
         record["diagnostics"] = [d.code for d in diags]
         result.diagnostics += diags
         result.files.append(record)
+        if names_record is not None:
+            result.files.append(names_record)
         sink(ev.item("decompile", record["path"], record["status"]))
     result.timings["decompile"] = time.monotonic() - t0
     sink(ev.stage("decompile", "done", seconds=round(result.timings["decompile"], 3)))

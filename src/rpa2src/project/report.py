@@ -28,6 +28,7 @@ _LABELS = {
     ("fallback", "compiled"): "Scripts kept as .rpyc (decompilation failed)",
     ("written", "asset"): "Assets and other files",
     ("written", "decompiled-python"): "Python modules decompiled (verified)",
+    ("written", "names"): "Compiled scripts kept for their statement names (saves)",
     ("written", "generated"): "Files added by rpa2src",
     ("failed", ""): "Failed",
 }
