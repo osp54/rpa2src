@@ -11,7 +11,8 @@ names. Every optimization level is tried (``python -O`` removes asserts and docs
 - ``equivalent``: the same once unreachable instructions are dropped (decompilers like
   ``else:`` after ``return``, which costs a dead jump), along with ``NOP`` and
   ``EXTENDED_ARG``, and jumps are compared by the instruction they lead to. Constants,
-  names and every reachable instruction still have to match exactly.
+  names and every reachable instruction still have to match exactly, but for the line
+  number a class body stores in ``__firstlineno__`` (Python 3.13+).
 
 Input: a file with one ``<pyc path>\\t<py path>`` pair per line (UTF-8).
 Output: one line per pair, ``OK\\t<py path>\\t<identical|equivalent> <optimize>``,
@@ -147,8 +148,18 @@ def _normalized(code):
     for n in kept:
         _offset, opname, arg, target = raw[n]
         body.append((opname, ("->", at(target)) if target is not None else arg))
+    # 3.13+: a class body stores its first line number, ``__firstlineno__ = <int>``
+    lines = set()
+    for n in range(1, len(body)):
+        opname, arg = body[n]
+        if (opname == "STORE_NAME" and arg is not None and arg < len(code.co_names)
+                and code.co_names[arg] == "__firstlineno__"
+                and body[n - 1][0] in ("LOAD_CONST", "LOAD_SMALL_INT")):
+            if body[n - 1][0] == "LOAD_CONST":
+                lines.add(body[n - 1][1])
+            body[n - 1] = (body[n - 1][0], "line")
     table = [(at(a), at(b), at(t), depth, lasti) for a, b, t, depth, lasti in handlers]
-    return body, table
+    return body, table, lines
 
 
 def _const_diff(a, b, where, loose):
@@ -184,6 +195,11 @@ def _code_diff(a, b, where, loose=False):
             return where + ".co_code[length]"
         if na[1] != nb[1]:
             return where + ".co_exceptiontable"
+        lines = na[2] | nb[2]
+        if lines:  # line numbers, not constants of the program
+            ca = tuple(None if i in lines else c for i, c in enumerate(a.co_consts))
+            cb = tuple(None if i in lines else c for i, c in enumerate(b.co_consts))
+            return _const_diff(ca, cb, where + ".co_consts", loose)
     return _const_diff(a.co_consts, b.co_consts, where + ".co_consts", loose)
 
 

@@ -39,7 +39,7 @@ PyVersion = tuple[int, int]
 #: final magic number of each Python version Ren'Py has shipped (and a few around them)
 MAGIC: dict[int, PyVersion] = {
     62211: (2, 7), 3379: (3, 6), 3394: (3, 7), 3413: (3, 8), 3425: (3, 9), 3439: (3, 10),
-    3495: (3, 11), 3531: (3, 12), 3571: (3, 13),
+    3495: (3, 11), 3531: (3, 12), 3571: (3, 13), 3627: (3, 14),
 }
 
 DECOMPILE_TIMEOUT = 120.0
