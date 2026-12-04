@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rpa2src"
-version = "0.1.0.dev0"
+version = "1.0.0rc1"
 description = "Turn a shipped Ren'Py game into a developer project: unpack .rpa, decompile .rpyc, lay out assets."
 readme = "README.md"
 license = "MIT"
