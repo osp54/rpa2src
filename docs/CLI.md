@@ -195,7 +195,8 @@ verdict and the decompiler). The rest stay `.pyc`, imported by `game/!rpa2src_by
 
 The decompilers come with `pip install "rpa2src[pyc]"` (not in the standalone binaries):
 [uncompyle6](https://github.com/rocky/python-uncompyle6) for Python 2.7 and
-[depyo](https://github.com/skuznetsov/depyo.py) for Python 3. Each module goes to one
+[depyo](https://github.com/skuznetsov/depyo.py) for Python 3 (and for 2.7 what uncompyle6
+cannot do). Each module goes to one
 decompiler after another until one produces source that checks out:
 `--pyc-decompiler` and plugins (`add_pyc_decompiler`, [API.md](API.md)) first, then
 uncompyle6, then depyo. Both built-in ones run in a separate process per module, which
@@ -203,7 +204,7 @@ writes nothing but the source.
 
 | Ren'Py | Python | Verified in our tests |
 |---|---|---|
-| 6.18–7.x | 2.7 | 55 of 120 Ren'Py 7.4 engine modules (uncompyle6) |
+| 6.18–7.x | 2.7 | 58 of 120 Ren'Py 7.4 engine modules (uncompyle6, then depyo) |
 | 8.0–8.3 | 3.9 | 14 of 156 Ren'Py 8.3 engine modules (depyo) |
 | 8.4+ | 3.12 | 210 of 498 Summertime Saga modules (depyo); 249 with a patched pycdc as `--pyc-decompiler` |
 

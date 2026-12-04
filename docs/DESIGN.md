@@ -56,9 +56,9 @@ build, or just `game/` with `.rpa`/`.rpyc` files.
 - Decompiling Python bytecode reliably. A stock engine imports only `.py` from the game
   directory, so a game that ships its modules as bytecode alone runs on a modified engine
   (Summertime Saga). `convert` decompiles such modules with whatever decompiler is
-  available (uncompyle6 for Python 2.7, depyo for 3.x, an external command, plugins) and
-  keeps a module's source only if the game's own Python compiles it back to the same
-  bytecode (`PYC001`); no decompiler is bundled or maintained by rpa2src, and none
+  available (uncompyle6 for Python 2.7, depyo for 3.x and as a fallback, an external
+  command, plugins) and keeps a module's source only if the game's own Python compiles it
+  back to the same bytecode (`PYC001`); no decompiler is bundled or maintained by rpa2src, and none
   handles every module. The rest stay `.pyc`, and `convert` adds
   `game/!rpa2src_bytecode.rpy`, a `python early` importer for that bytecode (`!` makes it
   the first script loaded), so the project runs in the SDK of the game's own version
