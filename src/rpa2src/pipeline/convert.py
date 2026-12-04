@@ -660,8 +660,8 @@ def _decompile_python(game: Game, opts: ConvertOptions, game_out: Path, result: 
             result.diagnostics.append(dg.info(
                 "PYC020", f"{what} ship only as Python {vtext} bytecode, and no decompiler "
                 "for it is available; they stay bytecode",
-                hint="pip install rpa2src[pyc] (uncompyle6)" if version <= (3, 8) else
-                "pass --pyc-decompiler, e.g. a build of pycdc (partial support)"))
+                hint="pip install \"rpa2src[pyc]\" (uncompyle6 and depyo), or pass "
+                "--pyc-decompiler"))
             continue
         found = pyc.find_interpreter(version, explicit=opts.pyc_python, sdk_roots=sdk_roots)
         if found is None:

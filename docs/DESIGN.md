@@ -56,7 +56,7 @@ build, or just `game/` with `.rpa`/`.rpyc` files.
 - Decompiling Python bytecode reliably. A stock engine imports only `.py` from the game
   directory, so a game that ships its modules as bytecode alone runs on a modified engine
   (Summertime Saga). `convert` decompiles such modules with whatever decompiler is
-  available (uncompyle6 for Python 2.7, an external command such as pycdc, plugins) and
+  available (uncompyle6 for Python 2.7, depyo for 3.x, an external command, plugins) and
   keeps a module's source only if the game's own Python compiles it back to the same
   bytecode (`PYC001`); no decompiler is bundled or maintained by rpa2src, and none
   handles every module. The rest stay `.pyc`, and `convert` adds
@@ -672,7 +672,7 @@ registry:
 | `add_rpyc_decryptor` | `fn(data) -> bytes \| None` | a compiled script that does not load: return a standard RPC2 or legacy file (RPYC042) |
 | `add_sl_displayable` | `(name, displayable, children)` | a creator-defined screen statement, like `--sl-displayable` (explicit flags win) |
 | `add_asset_decoder` | `fn(logical, data) -> bytes \| None` | files whose bytes do not match their extension; the result must match it (ARC042) |
-| `add_pyc_decompiler` | `fn(path, version) -> str \| None` | Python source for a sourceless `.pyc` (`version` is the bytecode's `(major, minor)`); tried before `--pyc-decompiler` and uncompyle6, and kept only if it compiles back to the same bytecode (PYC001) |
+| `add_pyc_decompiler` | `fn(path, version) -> str \| None` | Python source for a sourceless `.pyc` (`version` is the bytecode's `(major, minor)`); tried before `--pyc-decompiler` and the built-in decompilers, and kept only if it compiles back to the same bytecode (PYC001) |
 | `add_post_processor` | `fn(project_dir, manifest)` | after `convert` assembled the project: formatter, asset conversion, a custom report |
 
 ```python
@@ -724,6 +724,7 @@ the functions `rpa2src.decompile` and `rpa2src.inject`.
 | Zip bomb, huge index | limits on decompressed size and entry count; offsets and lengths checked against the file size |
 | Hanging on a pathological file | worker process with a timeout |
 | Leaking player data | `saves/`, `log.txt`, `traceback.txt`, `persistent` are not copied; `--reproducible` removes absolute paths from the manifest |
+| Third-party decompilers on game bytecode (`.pyc`) | each module in its own process with a timeout; the game's Python only compiles the result, never runs it; depyo is called as a library because its command line writes files at paths taken from the bytecode |
 | Executing game code | only in `verify` and injection mode (explicit flag + confirmation) and in explicitly installed plugins |
 | Injection mode modifies the game folder | the injector is readable and one-shot; everything it adds is removed and what the engine writes is restored in `finally`; with `convert --inject` the dump goes into the project, not the game |
 | Dump data forged by the game | the dump goes through the same `SafeUnpickler`, `SafePath` and limits as archives |

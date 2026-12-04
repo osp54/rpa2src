@@ -40,9 +40,8 @@ rpa2src convert path/to/MyVN-1.0-pc        # → MyVN-1.0-pc-src/
 rpa2src verify MyVN-1.0-pc-src --download  # recompile with the same SDK, compare ASTs
 ```
 
-Games whose own Python modules ship only as `.pyc` (Ren'Py 6/7, Python 2.7): install the
-optional decompiler with `pipx install "rpa2src[pyc]"` (uncompyle6). For Ren'Py 8, pass a
-build of [pycdc](https://github.com/zrax/pycdc) with `--pyc-decompiler` (partial support).
+Games whose own Python modules ship only as `.pyc`: install the optional decompilers with
+`pipx install "rpa2src[pyc]"` (uncompyle6 for Python 2.7, depyo for Python 3).
 
 From a checkout: `pip install -e ".[dev]"`, then `pytest`.
 
@@ -60,7 +59,7 @@ From a checkout: `pip install -e ".[dev]"`, then `pytest`.
 
 ## Key decisions
 
-- **Python ≥ 3.11, no runtime dependencies** (uncompyle6 is an optional extra). The decompiler is ported from
+- **Python ≥ 3.11, no runtime dependencies** (the `.pyc` decompilers are an optional extra). The decompiler is ported from
   [unrpyc](https://github.com/CensoredUsername/unrpyc) (MIT) with attribution;
   distributed via PyPI and standalone binaries.
 - **No `pickle.loads`** on game data — only a restricted unpickler with an allowlist.
